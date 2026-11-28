@@ -5,6 +5,7 @@ import { currentCountry } from "@/lib/country";
 import { ListingCard, type ListingCardData } from "@/components/ListingCard";
 import { ServiceCard, type ServiceCardData } from "@/components/ServiceCard";
 import { SaveSearch } from "@/components/SaveSearch";
+import { AutoFilterForm } from "@/components/AutoFilterForm";
 
 type SP = Promise<{ q?: string; cat?: string; sub?: string; cond?: string; cur?: string; orden?: string; region?: string; tipo?: string }>;
 
@@ -15,6 +16,16 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   const country = await currentCountry();
   const c = COUNTRIES[country];
   const supabase = await supabaseServer();
+  const SELECT = "id,title,price_amount,price_type,currency,condition,city,region,status,seller_id,coverage_regions,subcategory,listing_photos(path,thumb_path,position),seller:profiles!listings_seller_id_fkey(display_name,avatar_url,profession,professional_status)";
+  // Portada sin filtros ni orden: mezcla aleatoria, así cada visita muestra productos distintos.
+  const random = !servicios && !sp.q && !sp.cat && !sp.sub && !sp.region && !sp.cond && !sp.cur && !sp.orden;
+  let randomIds: string[] | null = null;
+  if (random) {
+    const { data: ids } = await supabase.from("listings").select("id").eq("country", country).eq("kind", "producto").eq("status", "activa").order("created_at", { ascending: false }).limit(3000);
+    const pool = (ids ?? []).map((x) => x.id as string);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    randomIds = pool.slice(0, 48);
+  }
 
   let query = supabase
     .from("listings")
@@ -30,8 +41,11 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   if (cat && sp.sub) query = query.eq("subcategory", sp.sub);
   if (!servicios && sp.cond) query = query.eq("condition", sp.cond);
   if (sp.cur) query = query.eq("currency", sp.cur);
+  if (randomIds) query = query.in("id", randomIds.length ? randomIds : ["00000000-0000-0000-0000-000000000000"]);
   query = sp.orden === "precio" ? query.order("price_amount", { nullsFirst: false }) : query.order("created_at", { ascending: false });
-  const { data, error } = await query;
+  const { data: raw, error } = await query;
+  const order = new Map((randomIds ?? []).map((id, i) => [id, i]));
+  const data = randomIds && raw ? [...raw].sort((a, b) => (order.get(a.id as string) ?? 0) - (order.get(b.id as string) ?? 0)) : raw;
 
   // Búsqueda mixta: además de productos, traemos los servicios que coinciden (sección aparte).
   let svcData: typeof data = null;
@@ -83,7 +97,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
           <label htmlFor="ver-filtros" className="flex cursor-pointer items-center justify-between rounded-xl border border-line bg-card px-3 py-2 text-sm font-semibold md:hidden">
             Filtros <span className="text-ink-soft" aria-hidden="true">▾</span>
           </label>
-          <form className="mt-3 hidden space-y-4 peer-checked:block md:mt-0 md:block">
+          <AutoFilterForm className="mt-3 hidden space-y-4 peer-checked:block md:mt-0 md:block">
             {servicios && <input type="hidden" name="tipo" value="servicios" />}
             {sp.q && <input type="hidden" name="q" value={sp.q} />}
             <div>
@@ -138,12 +152,12 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
             <div>
               <label className="label" htmlFor="orden">Ordenar</label>
               <select id="orden" name="orden" defaultValue={sp.orden ?? ""} className="field">
-                <option value="">Más recientes</option>
+                <option value="">{servicios ? "Más recientes" : "Variados"}</option>
+                {!servicios && <option value="recientes">Más recientes</option>}
                 <option value="precio">Menor precio</option>
               </select>
             </div>
-            <button className="btn-ghost w-full">Aplicar filtros</button>
-          </form>
+          </AutoFilterForm>
         </aside>
 
         <section>
