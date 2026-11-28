@@ -117,7 +117,24 @@ export default async function Publicacion({ params, searchParams }: { params: P;
         </section>
         )}
 
-        <ContactButtons service={svc} listingId={l.id} currency={l.currency} price={l.price_amount} isOwner={isOwner} loggedIn={!!auth.user} status={l.status} />
+        {l.web_source ? (
+          <div className="space-y-2">
+            <p className="rounded-xl bg-line/60 p-3 text-sm">
+              Producto encontrado en la web:{" "}
+              {/^https?:\/\//.test(l.web_source)
+                ? <a href={l.web_source} target="_blank" rel="nofollow noopener" className="break-all font-semibold underline">{l.web_source.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a>
+                : <b>{l.web_source}</b>}
+              . Este comercio todavía no vende por Michimi, por eso no podés consultar ni ofertar acá.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" disabled className="btn-primary cursor-not-allowed opacity-50">Hacer una oferta</button>
+              <button type="button" disabled className="btn-ghost cursor-not-allowed opacity-50">Preguntar</button>
+            </div>
+            <p className="text-xs text-ink-soft">¿Es tu comercio? Escribinos a <a href="mailto:comercios@michimi.com" className="underline">comercios@michimi.com</a> y la reclamás gratis.</p>
+          </div>
+        ) : (
+          <ContactButtons service={svc} listingId={l.id} currency={l.currency} price={l.price_amount} isOwner={isOwner} loggedIn={!!auth.user} status={l.status} />
+        )}
 
         {isOwner && <Link href={`/publicacion/${l.id}/editar`} className="btn-ghost w-full">Editar publicación</Link>}
         {isOwner && <StatsPanel listingId={l.id} tips={statsTips((await getStats([l.id])).get(l.id) ?? { views: 0, views_7d: 0, views_today: 0, shares: 0, favorites: 0, chats: 0, offers: 0 }, { photos: photos.length, daysOnline: Math.floor((Date.now() - new Date(l.created_at).getTime()) / 86_400_000), service: svc, hasDescription: !!l.description })} />}

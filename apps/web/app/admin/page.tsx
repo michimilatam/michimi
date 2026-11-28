@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { VerificationActions, ReportActions, ListingModeration } from "./Actions";
-import { NewStoreInvite, InviteStatus, CopyLink, PrepareCatalog, OutreachBox } from "./Stores";
+import { NewStoreInvite, InviteStatus, CopyLink, PrepareCatalog, OutreachBox, ShowcaseButton } from "./Stores";
 
 export const metadata: Metadata = { title: "Administración", robots: { index: false } };
 const REASONS: Record<string, string> = { estafa: "Posible estafa", producto_falso: "Producto falso", precio_sospechoso: "Precio sospechoso", spam: "Spam", ofensivo: "Ofensivo", otro: "Otro" };
@@ -181,6 +181,8 @@ async function Comercios() {
                 <span className="text-ink-soft">Catálogo: {prep.get(i.code)?.p ?? 0} por revisar · {prep.get(i.code)?.ok ?? 0} publicados</span>
                 {i.status !== "descartada" && <Link href={`/reclamar/${i.code}/vista`} className="underline">Vista previa</Link>}
                 {i.website && i.status !== "descartada" && <PrepareCatalog code={i.code} />}
+                {i.status !== "descartada" && i.status !== "reclamada" && <ShowcaseButton code={i.code} shown={!!i.store_id} pending={prep.get(i.code)?.p ?? 0} />}
+                {i.store_id && i.status !== "reclamada" && <Link href={`/tienda/${i.slug}`} className="underline">Ver vitrina</Link>}
                 {i.status !== "descartada" && i.status !== "reclamada" && (
                   <OutreachBox code={i.code} name={i.name} products={prep.get(i.code)?.p ?? 0} email={i.email} sent={i.sent_count ?? 0} lastSent={i.last_sent_at} optOut={!!i.opt_out} />
                 )}

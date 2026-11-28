@@ -19,6 +19,7 @@ export default async function MisPublicaciones() {
   const storeName = new Map(stores.map((s) => [s.id, s.name]));
   const { data } = await supabase.from("listings")
     .select("id,title,kind,status,price_amount,price_type,currency,created_at,store_id,listing_photos(path,thumb_path,position)")
+    .is("web_source", null)
     .or(stores.length ? `seller_id.eq.${u.user.id},store_id.in.(${stores.map((s) => s.id).join(",")})` : `seller_id.eq.${u.user.id}`)
     .is("deleted_at", null).order("created_at", { ascending: false });
 

@@ -80,6 +80,35 @@ export function PrepareCatalog({ code }: { code: string }) {
   );
 }
 
+/** Publica (o saca) los productos encontrados en su web, sin esperar a que el comercio reclame. */
+export function ShowcaseButton({ code, shown, pending }: { code: string; shown: boolean; pending: number }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  async function run() {
+    if (shown && !confirm("¿Sacar de Michimi los productos de vitrina de este comercio?")) return;
+    setBusy(true); setMsg(null);
+    const { data, error } = await supabaseBrowser().rpc(shown ? "hide_showcase" : "showcase_store", { p_code: code });
+    setBusy(false);
+    setMsg(error ? error.message : shown ? `${data} productos ocultados` : `${data} productos mostrados`);
+    router.refresh();
+  }
+  if (!shown && !pending) return null;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button type="button" onClick={run} disabled={busy} className="font-semibold underline">
+        {busy ? "Procesando…" : shown ? "Ocultar vitrina" : pending ? `Mostrar ${pending} productos en Michimi` : ""}
+      </button>
+      {shown && pending > 0 && !busy && (
+        <button type="button" disabled={busy} className="underline" onClick={async () => { setBusy(true); const { data, error } = await supabaseBrowser().rpc("showcase_store", { p_code: code }); setBusy(false); setMsg(error ? error.message : `${data} productos sumados`); router.refresh(); }}>
+          Sumar {pending} nuevos
+        </button>
+      )}
+      {msg && <span className="text-ink-soft">{msg}</span>}
+    </span>
+  );
+}
+
 const firstName = "Luis Fernando";
 
 function template(name: string, products: number, code: string) {
