@@ -152,9 +152,9 @@ async function Publicaciones({ q }: { q?: string }) {
 async function Comercios() {
   const supabase = await supabaseServer();
   const { data } = await supabase.from("store_invites").select("*").order("created_at", { ascending: false });
-  const { data: prods } = await supabase.from("store_products").select("invite_code,status");
-  const prep = new Map<string, { p: number; ok: number }>();
-  for (const x of prods ?? []) { const c = prep.get(x.invite_code) ?? { p: 0, ok: 0 }; if (x.status === "pendiente") c.p++; if (x.status === "publicado") c.ok++; prep.set(x.invite_code, c); }
+  const { data: prods } = await supabase.rpc("admin_catalog_counts");
+  const prep = new Map<string, { p: number; ok: number; m: number }>();
+  for (const x of (prods ?? []) as { invite_code: string; pend: number; ok: number; mostrables: number }[]) prep.set(x.invite_code, { p: Number(x.pend), ok: Number(x.ok), m: Number(x.mostrables) });
   const owners = (data ?? []).map((i) => i.claimed_by).filter(Boolean) as string[];
   const counts = new Map<string, number>();
   if (owners.length) {
@@ -181,7 +181,7 @@ async function Comercios() {
                 <span className="text-ink-soft">Catálogo: {prep.get(i.code)?.p ?? 0} por revisar · {prep.get(i.code)?.ok ?? 0} publicados</span>
                 {i.status !== "descartada" && <Link href={`/reclamar/${i.code}/vista`} className="underline">Vista previa</Link>}
                 {i.website && i.status !== "descartada" && <PrepareCatalog code={i.code} />}
-                {i.status !== "descartada" && i.status !== "reclamada" && <ShowcaseButton code={i.code} shown={!!i.store_id} pending={prep.get(i.code)?.p ?? 0} />}
+                {i.status !== "descartada" && i.status !== "reclamada" && <ShowcaseButton code={i.code} shown={!!i.store_id} pending={prep.get(i.code)?.m ?? 0} />}
                 {i.store_id && i.status !== "reclamada" && <Link href={`/tienda/${i.slug}`} className="underline">Ver vitrina</Link>}
                 {i.status !== "descartada" && i.status !== "reclamada" && (
                   <OutreachBox code={i.code} name={i.name} products={prep.get(i.code)?.p ?? 0} email={i.email} sent={i.sent_count ?? 0} lastSent={i.last_sent_at} optOut={!!i.opt_out} />

@@ -140,3 +140,14 @@ language sql security definer set search_path = public stable as $$
     and (p.status = 'pendiente' or (p.status = 'publicado' and i.status <> 'reclamada'));
 $$;
 notify pgrst, 'reload schema';
+
+-- Conteos del catálogo para el panel (evita el tope de 1000 filas de la API).
+create or replace function admin_catalog_counts()
+returns table (invite_code text, pend bigint, ok bigint, mostrables bigint)
+language sql security definer set search_path = public stable as $$
+  select invite_code, count(*) filter (where status='pendiente'), count(*) filter (where status='publicado'),
+         count(*) filter (where status='pendiente' and coalesce(price_amount,0)>0 and cardinality(image_urls)>0)
+  from store_products where is_admin() group by invite_code;
+$$;
+grant execute on function admin_catalog_counts() to authenticated;
+notify pgrst, 'reload schema';
