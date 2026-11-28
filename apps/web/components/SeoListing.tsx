@@ -46,8 +46,8 @@ export async function SeoListing(p: {
 
   return (
     <div className="space-y-4">
-      {/* Página sin publicaciones: que los buscadores no la indexen ni sigan sus enlaces a más páginas vacías. */}
-      {!rows.length && <meta name="robots" content="noindex, nofollow" />}
+      {/* Página sin publicaciones: que los buscadores no la indexen, pero sí sigan sus enlaces. */}
+      {!rows.length && <meta name="robots" content="noindex, follow" />}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <nav aria-label="Ruta" className="text-sm text-ink-soft">
         <Link href="/" className="hover:underline">Inicio</Link> ›{" "}
