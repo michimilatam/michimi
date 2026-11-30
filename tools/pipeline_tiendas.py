@@ -53,6 +53,7 @@ import argparse
 import csv
 import json
 import os
+import random
 import re
 import sys
 import time
@@ -214,7 +215,12 @@ def buscar(path: str, nuevos: int):
     hechas = set()
     if os.path.exists(log_path):
         with open(log_path, encoding="utf-8") as f:
-            hechas = {l.split("\t", 1)[-1].strip() for l in f if l.strip()}
+            for l in f:
+                partes = l.rstrip("\n").split("\t")
+                if len(partes) >= 3 and partes[1] == "0":
+                    continue           # búsqueda que no trajo nada (posible bloqueo): se reintenta
+                if partes[-1].strip():
+                    hechas.add(partes[-1].strip())
     pend = [q for q in consultas() if q[0] not in hechas]
     print(f"{len(pend)} búsquedas sin hacer · {len(filas)} negocios ya en la planilla · meta: {nuevos} nuevos")
     if not pend:
@@ -226,24 +232,28 @@ def buscar(path: str, nuevos: int):
             break
         print(f"\n[{n}/{len(pend)}] {q}")
         try:
-            # backend="auto" reparte entre varios buscadores (DuckDuckGo, Bing, Brave, Mojeek…):
-            # si uno nos limita, prueba con otro.
+            # backend="auto" reparte entre varios buscadores (DuckDuckGo, Bing, Brave, Mojeek…).
             res = ddg.text(q, region="py-es", max_results=20, backend="auto") or []
-            fallas = 0
         except Exception as e:
-            msg = str(e)
-            if "No results" in msg and fallas == 0:
-                res = []           # búsqueda sin resultados de verdad: se marca como hecha y sigue
-            else:
-                fallas += 1        # el buscador nos está limitando: esperas cada vez más largas
-                if fallas >= 6:
+            res, msg = [], str(e)
+        else:
+            msg = "sin resultados"
+        if not res:
+            # Varias búsquedas seguidas vacías = nos están bloqueando, no es que no haya negocios.
+            fallas += 1
+            print(f"   0 resultados ({msg[:70]})")
+            if fallas >= 4:
+                if fallas >= 12:
                     guardar(path, filas)
-                    sys.exit(f"\nLos buscadores nos limitaron ({msg[:80]}). Quedó todo guardado: "
-                             f"esperá 1 o 2 horas y volvé a correr el mismo comando; sigue donde quedó.")
-                espera = 60 * 2 ** (fallas - 1)   # 1, 2, 4, 8, 16 minutos
-                print(f"   el buscador frenó ({msg[:80]}). Espero {espera // 60} min… (intento {fallas} de 5)")
+                    sys.exit("\nLos buscadores nos siguen bloqueando. Quedó todo guardado: esperá unas horas "
+                             "(o probá desde otra conexión, por ejemplo los datos del celular) y volvé a correr el mismo comando.")
+                espera = min(60 * 2 ** (fallas - 4), 1800)   # 1, 2, 4, 8, 16, 30 min
+                print(f"   parece un bloqueo de los buscadores: espero {espera // 60} min y sigo…")
                 time.sleep(espera)
-                continue
+            with open(log_path, "a", encoding="utf-8") as lf:
+                lf.write(f"{time.strftime('%Y-%m-%d')}\t0\t{q}\n")
+            continue
+        fallas = 0
         for x in res:
             url = x.get("href") or ""
             dom = dominio(url)
@@ -268,8 +278,8 @@ def buscar(path: str, nuevos: int):
             if agregados >= nuevos:
                 break
         with open(log_path, "a", encoding="utf-8") as lf:
-            lf.write(f"{time.strftime('%Y-%m-%d')}\t{q}\n")
-        time.sleep(3)              # no saturar al buscador
+            lf.write(f"{time.strftime('%Y-%m-%d')}\t{len(res)}\t{q}\n")
+        time.sleep(random.uniform(8, 15))   # ritmo humano: los buscadores bloquean a quien va muy rápido
     guardar(path, filas)
     print(f"\nListo: {agregados} negocios nuevos. Abrí {path}, revisá la columna catalogar y después corré: revisar")
     resumen(filas)
