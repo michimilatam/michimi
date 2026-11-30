@@ -7,7 +7,15 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
-  const { data } = await supabase.from("listings").select("id,kind,category,subcategory,region,coverage_regions,updated_at:availability_confirmed_at").eq("country", SEO_COUNTRY).in("status", ["activa", "reservada"]).order("created_at", { ascending: false }).limit(20000);
+  // La API devuelve como máximo 1000 filas por pedido: se piden por páginas.
+  type Row = { id: string; kind: string; category: string; subcategory: string | null; region: string | null; coverage_regions: string[] | null; updated_at: string | null };
+  const data: Row[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data: page } = await supabase.from("listings").select("id,kind,category,subcategory,region,coverage_regions,updated_at:availability_confirmed_at")
+      .eq("country", SEO_COUNTRY).in("status", ["activa", "reservada"]).order("created_at", { ascending: false }).range(from, from + 999);
+    data.push(...((page ?? []) as Row[]));
+    if (!page || page.length < 1000) break;
+  }
   const { data: stores } = await supabase.from("stores").select("slug").is("deleted_at", null);
   const regions = new Set<string>(COUNTRIES[SEO_COUNTRY].regions);
   // Solo páginas que tienen publicaciones: las vacías no aportan y gastan rastreo.
