@@ -8,6 +8,12 @@ Cada etapa guarda su avance en tiendas.csv: si se corta la luz o cerrás la
 ventana, volvés a correr la misma etapa y sigue donde quedó.
 
 ETAPAS
+  00. buscar     Agente buscador: busca en la web negocios de Paraguay de todas las
+                 categorías de Michimi (productos y servicios) y los agrega a
+                 tiendas.csv con nombre, web, email, teléfono, Instagram, ciudad,
+                 rubro y categoría. Nunca repite búsquedas ya hechas
+                 (busquedas_hechas.txt) ni negocios que ya están en la planilla.
+                 Necesita: pip install ddgs
   0. plantilla   Crea tiendas.csv vacío con las columnas. Lo llenás vos
                  (nombre, web, instagram, ciudad, rubro). Podés pegar desde Excel.
   1b. emails     Busca el email de contacto publicado en cada web y lo carga en Michimi.
@@ -21,6 +27,7 @@ ETAPAS
                  de productos de cada tienda, listo para la etapa de correos.
 
 USO
+  python pipeline_tiendas.py buscar --nuevos 500
   python pipeline_tiendas.py plantilla
   python pipeline_tiendas.py revisar
   python pipeline_tiendas.py invitar
@@ -29,6 +36,13 @@ USO
 
   Opciones: --csv otro.csv   --modelo qwen2.5:3b   --max 300 (productos por tienda)
             --minimo 5 (productos mínimos para considerar apta una tienda)
+            --nuevos 500 (negocios nuevos por corrida de buscar)
+
+COLUMNA catalogar (la decidís vos en Excel)
+  si        → se invita y se cataloga aunque "apta" diga no.
+  no        → no se invita ni se cataloga.
+  servicio  → prestador de servicios: se registra, no se cataloga (la pone el buscador).
+  (vacío)   → decide la columna "apta" (automático, etapa revisar).
 
 Variables de entorno: las mismas de catalogo_local.py
   MICHIMI_SUPABASE_URL y MICHIMI_SERVICE_KEY (etapas invitar y catalogar).
@@ -43,12 +57,14 @@ import re
 import sys
 import time
 import unicodedata
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalogo_local as cl  # noqa: E402
 
 COLUMNAS = [
-    "nombre", "web", "instagram", "telefono", "ciudad", "rubro",          # las llenás vos
+    "nombre", "web", "instagram", "telefono", "ciudad", "rubro",          # las llenás vos (o el buscador)
+    "categoria", "tipo", "catalogar", "fuente",                           # buscador / tu decisión
     "email",                                                              # etapa emails (o a mano)
     "estado_web", "plataforma", "productos_estimados", "apta",            # etapa 1
     "codigo", "slug",                                                     # etapa 2
@@ -96,6 +112,156 @@ def slugify(s: str) -> str:
     return s if len(s) >= 3 else (s + "-py")
 
 
+def quiere(r: dict) -> bool:
+    """¿Esta fila entra a invitar/catalogar? Tu columna catalogar manda; vacía = decide apta."""
+    c = r["catalogar"].lower()
+    if c in ("no", "servicio"):
+        return False
+    return c == "si" or r["apta"] == "si"
+
+
+# ---------------------------------------------------------------- etapa 00: agente buscador
+SERVICIOS = ["Electricistas", "Plomería y gas", "Albañilería y construcción", "Pintura", "Carpintería y muebles a medida",
+             "Herrería y soldadura", "Aire acondicionado y refrigeración", "Reparación de electrodomésticos",
+             "Reparación de celulares y computadoras", "Cerrajería", "Jardinería y paisajismo", "Limpieza del hogar y oficinas",
+             "Fumigación y control de plagas", "Piscinas", "Mudanzas y fletes", "Mecánica y servicios para vehículos",
+             "Clases particulares", "Idiomas", "Entrenamiento personal", "Peluquería y estética", "Cuidado de adultos mayores",
+             "Peluquería canina y veterinaria", "Eventos", "Fotografía y video", "Diseño gráfico y web",
+             "Desarrollo de software", "Marketing y redes sociales", "Contabilidad e impuestos", "Asesoría legal y trámites",
+             "Costura y arreglos de ropa"]
+CIUDADES = ["Asunción", "San Lorenzo", "Luque", "Capiatá", "Lambaré", "Fernando de la Mora", "Limpio", "Ñemby",
+            "Mariano Roque Alonso", "Villa Elisa", "San Antonio", "Encarnación", "Ciudad del Este", "Hernandarias",
+            "Presidente Franco", "Minga Guazú", "Pedro Juan Caballero", "Coronel Oviedo", "Concepción", "Villarrica",
+            "Caaguazú", "Itauguá", "Areguá", "Caacupé", "Pilar", "Salto del Guairá", "Villa Hayes", "Paraguarí"]
+# Sitios que no son negocios propios: redes, marketplaces, directorios, medios, gobierno.
+NO_NEGOCIO = re.compile(r"(facebook|instagram|tiktok|youtube|twitter|x\.com|linkedin|pinterest|whatsapp|wa\.me|"
+                        r"mercadolibre|mercadolivre|clasipar|clasificados|olx|amazon|aliexpress|temu|shein|ebay|"
+                        r"google|wikipedia|tripadvisor|yelp|paginasamarillas|guia|directorio|infonegocios|cylex|"
+                        r"abc\.com\.py|ultimahora|lanacion\.com\.py|hoy\.com\.py|npy|unicanal|telefuturo|"
+                        r"\.gov\.py|\.edu\.py|\.mil\.py|blogspot|wordpress\.com|wixsite|linktr\.ee|computrabajo|"
+                        r"reddit|quora|scribd|issuu|tuugo|empresite|dnb\.com|bumeran|kompass|foursquare)", re.I)
+TEL = re.compile(r"(?:\+?595[\s-]?|\b0)(9[6-9]\d|21|61|71|336|521)[\s-]?\d{3}[\s-]?\d{3,4}\b")
+IG = re.compile(r"instagram\.com/([A-Za-z0-9_.]{2,30})", re.I)
+
+
+def consultas() -> list[tuple[str, str, str, str]]:
+    """(consulta, rubro, categoria, tipo). Primero las nacionales por subcategoría, después por ciudad."""
+    out = []
+    for slug, c in cl.CATEGORIAS.items():
+        if slug == "otros":
+            continue
+        for sub in c["subs"].values():
+            out.append((f"tienda {sub.lower()} Paraguay", c["label"], slug, "producto"))
+            out.append((f"{sub.lower()} venta online Paraguay", c["label"], slug, "producto"))
+    for sv in SERVICIOS:
+        out.append((f"{sv.lower()} Paraguay", "Servicios: " + sv, "servicios", "servicio"))
+    for ciudad in CIUDADES:
+        for slug, c in cl.CATEGORIAS.items():
+            if slug != "otros":
+                out.append((f"tienda de {c['label'].lower()} en {ciudad}", c["label"], slug, "producto"))
+        for sv in SERVICIOS:
+            out.append((f"{sv.lower()} en {ciudad} Paraguay", "Servicios: " + sv, "servicios", "servicio"))
+    return out
+
+
+def dominio(url: str) -> str:
+    host = urllib.parse.urlparse(url if "//" in url else "https://" + url).netloc.lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def nombre_de(titulo: str, dom: str) -> str:
+    partes = [p.strip() for p in re.split(r"\s[|\-–—:·]\s", titulo or "") if p.strip()]
+    partes = [p for p in partes if p.lower() not in ("inicio", "home", "tienda online", "tienda", "bienvenidos")]
+    # el nombre es la parte del título que más se parece al dominio ("Inicio | Casa Mayor - Galería" + casamayor.com.py)
+    raiz = re.sub(r"[^a-z0-9]", "", dom.split(".")[0])
+    plano = lambda t: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", t.lower()).encode("ascii", "ignore").decode())
+    n = max(partes, key=lambda t: (sum(1 for w in re.findall(r"\w+", t.lower()) if len(w) > 2 and plano(w) in raiz), -len(t)), default="")
+    if not n or len(n) > 60:
+        n = dom.split(".")[0].replace("-", " ").title()
+    return n[:80]
+
+
+def ficha(url: str, ciudades: list[str]) -> dict | None:
+    """Entra a la web y saca contacto. Devuelve None si no parece un negocio de Paraguay."""
+    w = cl.Web(cl.origen(url))
+    html = w.get(w.base + "/") or ""
+    if not html:
+        return None
+    texto = re.sub(r"<[^>]+>", " ", html)
+    es_py = (".py" in w.base) or re.search(r"paraguay|\+595|guaran[ií]es|\bgs\.?\s?\d", texto, re.I)
+    if not es_py:
+        return None
+    tel = TEL.search(texto)
+    ig = next((u for u in IG.findall(html) if u.lower() not in ("p", "explore", "accounts", "reel", "stories")), "")
+    ciudad = next((c for c in ciudades if re.search(r"\b" + re.escape(c) + r"\b", texto, re.I)), "")
+    try:
+        mail = buscar_email(w.base)
+    except Exception:
+        mail = ""
+    return {"telefono": re.sub(r"\s+", " ", tel.group(0)).strip() if tel else "", "instagram": ig,
+            "ciudad": ciudad, "email": mail}
+
+
+def buscar(path: str, nuevos: int):
+    try:
+        from ddgs import DDGS
+    except ImportError:
+        sys.exit("Falta el buscador. Instalalo con:  pip install ddgs")
+    filas = leer(path) if os.path.exists(path) else []
+    ya = {dominio(r["web"]) for r in filas if r["web"]}
+    nombres = {r["nombre"].strip().lower() for r in filas}
+    log_path = os.path.join(os.path.dirname(os.path.abspath(path)), "busquedas_hechas.txt")
+    hechas = set()
+    if os.path.exists(log_path):
+        with open(log_path, encoding="utf-8") as f:
+            hechas = {l.split("\t", 1)[-1].strip() for l in f if l.strip()}
+    pend = [q for q in consultas() if q[0] not in hechas]
+    print(f"{len(pend)} búsquedas sin hacer · {len(filas)} negocios ya en la planilla · meta: {nuevos} nuevos")
+    if not pend:
+        print("Ya se hicieron todas las búsquedas. Para seguir, sumá ciudades o rubros en CIUDADES / SERVICIOS.")
+        return
+    agregados, ddg = 0, DDGS()
+    for n, (q, rubro, cat, tipo) in enumerate(pend, 1):
+        if agregados >= nuevos:
+            break
+        print(f"\n[{n}/{len(pend)}] {q}")
+        try:
+            res = ddg.text(q, region="py-es", max_results=20) or []
+        except Exception as e:     # límite del buscador: pausa larga y sigue (la búsqueda no se marca como hecha)
+            print(f"   el buscador frenó ({str(e)[:80]}). Espero 60 s…")
+            time.sleep(60)
+            continue
+        for x in res:
+            url = x.get("href") or ""
+            dom = dominio(url)
+            if not dom or dom in ya or NO_NEGOCIO.search(dom):
+                continue
+            ya.add(dom)            # aunque se descarte, no lo volvemos a mirar en esta corrida
+            try:
+                f = ficha(url, CIUDADES)
+            except Exception:
+                f = None
+            if not f:
+                continue
+            nombre = nombre_de(x.get("title", ""), dom)
+            if nombre.strip().lower() in nombres:
+                continue
+            nombres.add(nombre.strip().lower())
+            filas.append({**{c: "" for c in COLUMNAS}, "nombre": nombre, "web": dom, "rubro": rubro, "categoria": cat,
+                          "tipo": tipo, "catalogar": "servicio" if tipo == "servicio" else "", "fuente": q, **f})
+            agregados += 1
+            print(f"   + {nombre} · {dom} · {f['email'] or 'sin email'} · {f['ciudad'] or 's/ciudad'}")
+            guardar(path, filas)
+            if agregados >= nuevos:
+                break
+        with open(log_path, "a", encoding="utf-8") as lf:
+            lf.write(f"{time.strftime('%Y-%m-%d')}\t{q}\n")
+        time.sleep(3)              # no saturar al buscador
+    guardar(path, filas)
+    print(f"\nListo: {agregados} negocios nuevos. Abrí {path}, revisá la columna catalogar y después corré: revisar")
+    resumen(filas)
+
+
 # ---------------------------------------------------------------- etapa 0
 def plantilla(path: str):
     if os.path.exists(path):
@@ -136,7 +302,7 @@ def detectar(web: str) -> tuple[str, str, int]:
 
 def revisar(path: str, minimo: int):
     filas = leer(path)
-    pend = [r for r in filas if r["web"] and not r["estado_web"]]
+    pend = [r for r in filas if r["web"] and not r["estado_web"] and r["catalogar"].lower() not in ("no", "servicio")]
     print(f"{len(pend)} tiendas por revisar (de {len(filas)})")
     for n, r in enumerate(pend, 1):
         print(f"[{n}/{len(pend)}] {r['nombre']} · {r['web']}")
@@ -162,7 +328,7 @@ def invitar(path: str):
     previas = m.req("GET", "store_invites?select=code,slug,name") or []
     existentes = {i["slug"]: i["code"] for i in previas}
     por_nombre = {i["name"].strip().lower(): (i["slug"], i["code"]) for i in previas}
-    pend = [r for r in filas if r["apta"] == "si" and not r["codigo"]]
+    pend = [r for r in filas if quiere(r) and not r["codigo"]]
     print(f"{len(pend)} invitaciones por crear")
     for r in pend:
         if r["slug"] and r["slug"] in existentes:      # quedó a medias en una corrida anterior
@@ -192,14 +358,14 @@ def invitar(path: str):
 def catalogar(path: str, modelo: str, maximo: int, lote: int):
     filas = leer(path)
     m = cl.Michimi()
-    pend = [r for r in filas if r["codigo"] and r["web"] and not r["catalogado_el"]][:lote]
-    quedan = sum(1 for r in filas if r["codigo"] and r["web"] and not r["catalogado_el"])
+    elegibles = [r for r in filas if r["codigo"] and r["web"] and not r["catalogado_el"] and quiere(r)]
+    pend, quedan = elegibles[:lote], len(elegibles)
     print(f"Lote de {len(pend)} tiendas (quedan {quedan} en total)")
     for n, r in enumerate(pend, 1):
         print(f"\n[{n}/{len(pend)}] === {r['nombre']} ===")
         inicio = time.time()
         try:
-            prods = cl.armar(r["web"], modelo, maximo, r["rubro"] or "hogar")
+            prods = cl.armar(r["web"], modelo, maximo, r["categoria"] or r["rubro"] or "hogar")
             if prods:
                 m.cargar(r["codigo"], prods)
             r["productos_cargados"] = str(len(prods))
@@ -246,7 +412,7 @@ def buscar_email(web: str) -> str:
 def emails(path: str):
     filas = leer(path)
     m = None
-    pend = [r for r in filas if r["web"] and not r["email"] and r["apta"] == "si"]
+    pend = [r for r in filas if r["web"] and not r["email"] and (quiere(r) or r["catalogar"] == "servicio")]
     print(f"{len(pend)} tiendas sin email (busco en su web)")
     for n, r in enumerate(pend, 1):
         try:
@@ -290,19 +456,23 @@ def resumen(filas: list[dict]):
     inv = sum(1 for r in filas if r["codigo"])
     cat = sum(1 for r in filas if r["catalogado_el"])
     prods = sum(int(r["productos_cargados"] or 0) for r in filas)
-    print(f"\nResumen: {tot} tiendas · {rev} revisadas · {apt} aptas · {inv} invitadas · {cat} catalogadas · {prods} productos")
+    srv = sum(1 for r in filas if r["catalogar"] == "servicio")
+    print(f"\nResumen: {tot} negocios ({srv} servicios) · {rev} revisadas · {apt} aptas · {inv} invitadas · {cat} catalogadas · {prods} productos")
 
 
 def main():
     ap = argparse.ArgumentParser(description="Pipeline de comercios de Michimi")
-    ap.add_argument("etapa", choices=["plantilla", "revisar", "emails", "invitar", "catalogar", "reporte"])
+    ap.add_argument("etapa", choices=["buscar", "plantilla", "revisar", "emails", "invitar", "catalogar", "reporte"])
     ap.add_argument("--csv", default="tiendas.csv")
     ap.add_argument("--modelo", default="qwen2.5:7b")
     ap.add_argument("--max", type=int, default=300)
     ap.add_argument("--lote", type=int, default=20)
     ap.add_argument("--minimo", type=int, default=5)
+    ap.add_argument("--nuevos", type=int, default=500)
     a = ap.parse_args()
-    if a.etapa == "plantilla":
+    if a.etapa == "buscar":
+        buscar(a.csv, a.nuevos)
+    elif a.etapa == "plantilla":
         plantilla(a.csv)
     elif a.etapa == "revisar":
         revisar(a.csv, a.minimo)

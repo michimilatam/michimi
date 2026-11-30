@@ -343,7 +343,9 @@ RUBRO_CATEGORIAS = {
 
 
 def categorias_de(rubro: str) -> list[str]:
-    r = (rubro or "").lower()
+    r = (rubro or "").lower().strip()
+    if r in CATEGORIAS:          # el buscador ya guarda el slug exacto de la categoría
+        return [r]
     for clave, cats in RUBRO_CATEGORIAS.items():
         if clave in r:
             return cats
