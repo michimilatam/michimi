@@ -220,7 +220,7 @@ def buscar(path: str, nuevos: int):
     if not pend:
         print("Ya se hicieron todas las búsquedas. Para seguir, sumá ciudades o rubros en CIUDADES / SERVICIOS.")
         return
-    agregados, ddg = 0, DDGS()
+    agregados, ddg = 0, DDGS(timeout=20)
     for n, (q, rubro, cat, tipo) in enumerate(pend, 1):
         if agregados >= nuevos:
             break

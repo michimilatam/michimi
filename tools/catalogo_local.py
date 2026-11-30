@@ -43,6 +43,7 @@ import html
 import json
 import os
 import re
+import socket
 import sys
 import time
 import urllib.error
@@ -54,6 +55,8 @@ import xml.etree.ElementTree as ET
 UA = "MichimiCatalogBot/1.0 (+https://www.michimi.com; comercios@michimi.com)"
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 PAUSA = 1.0  # segundos entre pedidos a la misma web
+# Ninguna conexión espera para siempre (robots.txt no trae timeout propio y una web colgada frenaba todo).
+socket.setdefaulttimeout(30)
 
 CATEGORIAS = {
  "celulares": {
