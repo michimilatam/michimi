@@ -220,17 +220,30 @@ def buscar(path: str, nuevos: int):
     if not pend:
         print("Ya se hicieron todas las búsquedas. Para seguir, sumá ciudades o rubros en CIUDADES / SERVICIOS.")
         return
-    agregados, ddg = 0, DDGS(timeout=20)
+    agregados, ddg, fallas = 0, DDGS(timeout=20), 0
     for n, (q, rubro, cat, tipo) in enumerate(pend, 1):
         if agregados >= nuevos:
             break
         print(f"\n[{n}/{len(pend)}] {q}")
         try:
-            res = ddg.text(q, region="py-es", max_results=20) or []
-        except Exception as e:     # límite del buscador: pausa larga y sigue (la búsqueda no se marca como hecha)
-            print(f"   el buscador frenó ({str(e)[:80]}). Espero 60 s…")
-            time.sleep(60)
-            continue
+            # backend="auto" reparte entre varios buscadores (DuckDuckGo, Bing, Brave, Mojeek…):
+            # si uno nos limita, prueba con otro.
+            res = ddg.text(q, region="py-es", max_results=20, backend="auto") or []
+            fallas = 0
+        except Exception as e:
+            msg = str(e)
+            if "No results" in msg and fallas == 0:
+                res = []           # búsqueda sin resultados de verdad: se marca como hecha y sigue
+            else:
+                fallas += 1        # el buscador nos está limitando: esperas cada vez más largas
+                if fallas >= 6:
+                    guardar(path, filas)
+                    sys.exit(f"\nLos buscadores nos limitaron ({msg[:80]}). Quedó todo guardado: "
+                             f"esperá 1 o 2 horas y volvé a correr el mismo comando; sigue donde quedó.")
+                espera = 60 * 2 ** (fallas - 1)   # 1, 2, 4, 8, 16 minutos
+                print(f"   el buscador frenó ({msg[:80]}). Espero {espera // 60} min… (intento {fallas} de 5)")
+                time.sleep(espera)
+                continue
         for x in res:
             url = x.get("href") or ""
             dom = dominio(url)
