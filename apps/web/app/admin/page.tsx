@@ -3,15 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { VerificationActions, ReportActions, ListingModeration } from "./Actions";
+import { Dashboard } from "./Dashboard";
 import { NewStoreInvite, InviteStatus, CopyLink, PrepareCatalog, OutreachBox, ShowcaseButton } from "./Stores";
 
 export const metadata: Metadata = { title: "Administración", robots: { index: false } };
 const REASONS: Record<string, string> = { estafa: "Posible estafa", producto_falso: "Producto falso", precio_sospechoso: "Precio sospechoso", spam: "Spam", ofensivo: "Ofensivo", otro: "Otro" };
-type SP = Promise<{ t?: string; q?: string }>;
+type SP = Promise<{ t?: string; q?: string; d?: string }>;
 
 export default async function Admin({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const t = sp.t ?? "verificaciones";
+  const t = sp.t ?? "tablero";
   const supabase = await supabaseServer();
   const { data: ok } = await supabase.rpc("is_admin");
   if (!ok) notFound();
@@ -36,11 +37,13 @@ export default async function Admin({ searchParams }: { searchParams: SP }) {
         <p className="text-sm text-ink-soft">{users ?? 0} usuarios · {lAct ?? 0} publicaciones activas</p>
       </header>
       <nav className="flex flex-wrap gap-2">
+        {tab("tablero", "Tablero")}
         {tab("verificaciones", "Verificaciones", vPend)}
         {tab("denuncias", "Denuncias", rOpen)}
         {tab("publicaciones", "Publicaciones")}
         {tab("comercios", "Comercios")}
       </nav>
+      {t === "tablero" && <Dashboard dias={[7, 30, 90, 365].includes(Number(sp.d)) ? Number(sp.d) : 30} />}
       {t === "verificaciones" && <Verificaciones />}
       {t === "denuncias" && <Denuncias />}
       {t === "publicaciones" && <Publicaciones q={sp.q} />}
