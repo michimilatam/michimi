@@ -404,12 +404,26 @@ class Web:
             time.sleep(espera)
         self.ultimo = time.time()
         req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json" if json_ok else "text/html,*/*"})
-        try:
-            with urllib.request.urlopen(req, timeout=25) as r:
-                return r.read().decode(r.headers.get_content_charset() or "utf-8", "replace")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            log(f"   no se pudo leer {url}: {e}")
-            return None
+        for intento in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=25) as r:
+                    return r.read().decode(r.headers.get_content_charset() or "utf-8", "replace")
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and intento < 3:        # "demasiados pedidos": esperamos lo que pide la web y reintentamos
+                    try:
+                        espera = min(int(e.headers.get("Retry-After") or 0), 60)
+                    except ValueError:
+                        espera = 0
+                    espera = espera or 10 * (intento + 1)
+                    log(f"   la web pidió esperar (429): reintento en {espera} s…")
+                    time.sleep(espera)
+                    continue
+                log(f"   no se pudo leer {url}: {e}")
+                return None
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                log(f"   no se pudo leer {url}: {e}")
+                return None
+        return None
 
 
 def limpiar_html(s: str | None) -> str:
@@ -587,7 +601,7 @@ Respondé solo JSON, con cada producto y el número elegido. Ejemplo: {{"P1": 4,
 
 
 def extraer_con_ia(modelo: str, url: str, pagina: str) -> dict | None:
-    texto = limpiar_html(pagina)[:6000]
+    texto = limpiar_html(pagina)[:2500]
     imgs = re.findall(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', pagina)
     imgs += re.findall(r'<img[^>]+src=["\'](https?://[^"\']+\.(?:jpe?g|png|webp)[^"\']*)', pagina, re.I)
     r = ollama(modelo, f"""Esta es una página de una tienda online paraguaya. Si muestra UN producto a la venta,
@@ -731,18 +745,29 @@ def desde_paginas(w: Web, modelo: str, maximo: int) -> list[dict]:
         log("   la web no tiene sitemap.xml: no hay forma ordenada de recorrerla")
         return []
     log(f"   {len(urls)} páginas para revisar (1 por segundo)…")
-    out = []
+    out, sin_suerte = [], 0
     for i, u in enumerate(urls, 1):
         if len(out) >= maximo:
+            break
+        # Leer páginas con IA es lento en una PC sin placa de video: si las primeras 4 no dan
+        # ningún producto, esta web no sirve para catalogar automáticamente y seguimos con otra.
+        if sin_suerte >= 4 and not out:
+            log("   4 páginas sin productos: dejo esta web para carga manual")
             break
         pag = w.get(u)
         if not pag:
             continue
-        p = producto_jsonld(pag) or extraer_con_ia(modelo, u, pag)
-        if p and p["title"] and p.get("available", True) and p["image_urls"]:
-            p.update(external_id="url-" + hashlib.sha1(u.encode()).hexdigest()[:16], source_url=u, hint="")
-            out.append(p)
-            log(f"   [{i}/{len(urls)}] ✓ {p['title'][:60]}  {p['price_amount'] or 'sin precio'}")
+        p = producto_jsonld(pag)
+        if not p:
+            log(f"   [{i}/{len(urls)}] leyendo con IA…")
+            p = extraer_con_ia(modelo, u, pag)
+        if not (p and p["title"] and p.get("available", True) and p["image_urls"]):
+            sin_suerte += 1
+            continue
+        sin_suerte = 0
+        p.update(external_id="url-" + hashlib.sha1(u.encode()).hexdigest()[:16], source_url=u, hint="")
+        out.append(p)
+        log(f"   [{i}/{len(urls)}] ✓ {p['title'][:60]}  {p['price_amount'] or 'sin precio'}")
     return out
 
 
