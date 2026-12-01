@@ -518,6 +518,49 @@ Respondé solo JSON: {{"opcion": "<clave exacta>"}}""")
     return c, next(iter(CATEGORIAS[c]["subs"]))
 
 
+def clasificar_lote(modelo: str, items: list[dict], cats: list[str], tam: int = 15) -> None:
+    """Clasifica muchos productos de a `tam` por pedido a Ollama (mucho más rápido que de a uno).
+    Escribe category y subcategory en cada item."""
+    opciones = {f"{c}/{s}": f"{CATEGORIAS[c]['label']} > {label}" for c in cats for s, label in CATEGORIAS[c]["subs"].items()}
+    defecto = (cats[0], next(iter(CATEGORIAS[cats[0]]["subs"])))
+    pend = []
+    for p in items:
+        sub = subcat_por_reglas(p["title"]) if "muebles" in cats else None
+        if sub:
+            p["category"], p["subcategory"] = "muebles", sub
+        elif len(opciones) == 1:
+            p["category"], p["subcategory"] = tuple(next(iter(opciones)).split("/", 1))
+        else:
+            pend.append(p)
+    if not pend:
+        return
+    lista = "\n".join(f"- {k}: {v}" for k, v in opciones.items())
+    total = (len(pend) + tam - 1) // tam
+    for n, i in enumerate(range(0, len(pend), tam), 1):
+        grupo = pend[i:i + tam]
+        inicio = time.time()
+        prods = "\n".join(f"{j + 1}. {(p.get('hint') or '').strip()} {p['title']}".strip() for j, p in enumerate(grupo))
+        r = ollama(modelo, f"""Clasificá cada producto de una tienda paraguaya en UNA de estas opciones.
+Opciones (clave: significado):
+{lista}
+
+Productos:
+{prods}
+
+Respondé solo JSON con el número de cada producto y la clave exacta elegida:
+{{"r": {{"1": "<clave>", "2": "<clave>"}}}}""") or {}
+        res = r.get("r", r) if isinstance(r, dict) else {}
+        ok = 0
+        for j, p in enumerate(grupo):
+            k = str(res.get(str(j + 1), "")).strip() if isinstance(res, dict) else ""
+            if k in opciones:
+                p["category"], p["subcategory"] = tuple(k.split("/", 1))
+                ok += 1
+            else:
+                p["category"], p["subcategory"] = defecto
+        log(f"   clasificados {min(i + tam, len(pend))}/{len(pend)} (lote {n}/{total}, {ok} con IA, {int(time.time() - inicio)} s)")
+
+
 def extraer_con_ia(modelo: str, url: str, pagina: str) -> dict | None:
     texto = limpiar_html(pagina)[:6000]
     imgs = re.findall(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', pagina)
@@ -759,8 +802,9 @@ def armar(web: str, modelo: str, maximo: int, rubro: str = "hogar") -> list[dict
         vistos.add(titulo.lower())
         p["title"] = titulo
         p["description"] = (p.get("description") or "")[:4000]
-        p["category"], p["subcategory"] = clasificar(modelo, f"{p.get('hint', '')} {titulo}", p["description"], cats)
         final.append(p)
+    log(f"   clasificando {len(final)} productos con IA, de a 15…")
+    clasificar_lote(modelo, final, cats)
     con_precio = sum(1 for p in final if p["price_amount"])
     log(f"   listo: {len(final)} productos ({con_precio} con precio)")
     return final
