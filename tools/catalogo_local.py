@@ -447,15 +447,50 @@ def subcat_por_reglas(texto: str) -> str | None:
 
 
 # ---------------------------------------------------------------- Ollama
+_OLLAMA_LISTO: set[str] = set()
+_OLLAMA_FALLAS = 0
+
+
+def preparar_ollama(modelo: str) -> None:
+    """Carga el modelo en memoria una sola vez (la primera carga puede tardar varios minutos)."""
+    if modelo in _OLLAMA_LISTO:
+        return
+    try:
+        with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=10) as r:
+            nombres = [m.get("name", "") for m in json.loads(r.read()).get("models", [])]
+    except Exception:
+        sys.exit("Ollama no está abierto. Abrí la app Ollama (o corré:  ollama serve) y volvé a intentar.")
+    if not any(n == modelo or n.startswith(modelo + ":") or n.split(":")[0] == modelo for n in nombres):
+        sys.exit(f"El modelo {modelo} no está instalado. Corré:  ollama pull {modelo}")
+    log(f"   cargando el modelo {modelo} en memoria (la primera vez puede tardar unos minutos)…")
+    inicio = time.time()
+    body = json.dumps({"model": modelo, "prompt": "ok", "stream": False, "keep_alive": "60m",
+                       "options": {"num_predict": 1}}).encode()
+    try:
+        urllib.request.urlopen(urllib.request.Request(OLLAMA + "/api/generate", data=body,
+                               headers={"Content-Type": "application/json"}), timeout=900).read()
+        log(f"   modelo listo en {int(time.time() - inicio)} s")
+        _OLLAMA_LISTO.add(modelo)
+    except Exception as e:
+        log(f"   no pude cargar el modelo: {e}")
+
+
 def ollama(modelo: str, prompt: str) -> dict | None:
-    body = json.dumps({"model": modelo, "prompt": prompt, "format": "json", "stream": False,
-                       "options": {"temperature": 0}}).encode()
+    global _OLLAMA_FALLAS
+    preparar_ollama(modelo)
+    body = json.dumps({"model": modelo, "prompt": prompt, "format": "json", "stream": False, "keep_alive": "60m",
+                       "options": {"temperature": 0, "num_ctx": 4096}}).encode()
     req = urllib.request.Request(OLLAMA + "/api/generate", data=body, headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
+        with urllib.request.urlopen(req, timeout=600) as r:
+            _OLLAMA_FALLAS = 0
             return json.loads(json.loads(r.read())["response"])
     except Exception as e:
+        _OLLAMA_FALLAS += 1
         log(f"   Ollama falló: {e}")
+        if _OLLAMA_FALLAS == 3:
+            log("   ⚠ Ollama falla seguido: esta PC puede ser lenta para este modelo. Probá con uno más liviano:\n"
+                "       ollama pull qwen2.5:3b   y en el panel poné Modelo = qwen2.5:3b")
         return None
 
 
