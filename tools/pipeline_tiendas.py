@@ -22,7 +22,8 @@ ETAPAS
   2. invitar     Crea la invitación en Michimi para cada tienda apta que no
                  tenga código. Guarda el código en el CSV.
   3. catalogar   Arma el catálogo de las tiendas invitadas, de a --lote por vez
-                 (por defecto 20). Es la etapa larga: usa Ollama.
+                 (por defecto 20). Es la etapa larga: usa Ollama. Va al azar y
+                 primero las que tienen catalogar = si.
   4. reporte     Genera reporte.csv con link de reclamo, vista previa y cantidad
                  de productos de cada tienda, listo para la etapa de correos.
 
@@ -382,7 +383,15 @@ def catalogar(path: str, modelo: str, maximo: int, lote: int):
     filas = leer(path)
     m = cl.Michimi()
     elegibles = [r for r in filas if r["codigo"] and r["web"] and not r["catalogado_el"] and quiere(r)]
+    # Primero los que marcaste catalogar = si, después el resto; dentro de cada grupo, al azar
+    # (así cada lote mezcla rubros en vez de catalogar 20 tiendas de ropa seguidas).
+    marcados = [r for r in elegibles if r["catalogar"].lower() == "si"]
+    resto = [r for r in elegibles if r["catalogar"].lower() != "si"]
+    random.shuffle(marcados)
+    random.shuffle(resto)
+    elegibles = marcados + resto
     pend, quedan = elegibles[:lote], len(elegibles)
+    print(f"{len(marcados)} marcadas con catalogar = si (van primero) · {len(resto)} aptas automáticas")
     print(f"Lote de {len(pend)} tiendas (quedan {quedan} en total)")
     for n, r in enumerate(pend, 1):
         print(f"\n[{n}/{len(pend)}] === {r['nombre']} ===")
