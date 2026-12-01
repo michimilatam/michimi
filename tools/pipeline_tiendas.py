@@ -71,6 +71,7 @@ COLUMNAS = [
     "estado_web", "plataforma", "productos_estimados", "apta",            # etapa 1
     "codigo", "slug",                                                     # etapa 2
     "productos_cargados", "con_precio", "catalogado_el", "error",         # etapa 3
+    "reclasificado_el",                                                   # reclasificar
 ]
 
 
@@ -469,6 +470,46 @@ def emails(path: str):
     print(f"\nCon email: {con} de {len(filas)}. Los que faltan: buscá el email en su Instagram o llamá.")
 
 
+# ---------------------------------------------------------------- reclasificar
+def reclasificar(path: str, modelo: str):
+    """Vuelve a clasificar los productos ya catalogados (en Michimi y en la vitrina publicada)
+    con la clasificación en dos pasos. Sirve para arreglar los que quedaron en Hogar por error."""
+    import urllib.parse as up
+    filas = leer(path)
+    m = cl.Michimi()
+    pend = [r for r in filas if r["codigo"] and r["catalogado_el"] and not r["reclasificado_el"]]
+    random.shuffle(pend)
+    print(f"{len(pend)} tiendas por reclasificar")
+    for n, r in enumerate(pend, 1):
+        print(f"\n[{n}/{len(pend)}] === {r['nombre']} ===")
+        prods = m.req("GET", f"store_products?select=id,title,category,subcategory,listing_id&invite_code=eq.{r['codigo']}&limit=1000") or []
+        if not prods:
+            r["reclasificado_el"] = time.strftime("%Y-%m-%d %H:%M")
+            guardar(path, filas)
+            continue
+        items = [{"id": p["id"], "title": p["title"], "hint": "", "listing_id": p.get("listing_id"),
+                  "antes": (p["category"], p["subcategory"])} for p in prods]
+        cl.clasificar_lote(modelo, items, cl.categorias_de(r["categoria"] or r["rubro"]))
+        grupos: dict[tuple, list[dict]] = {}
+        for it in items:
+            if (it["category"], it["subcategory"]) != it["antes"]:
+                grupos.setdefault((it["category"], it["subcategory"]), []).append(it)
+        cambios = sum(len(v) for v in grupos.values())
+        for (cat, sub), its in grupos.items():
+            for i in range(0, len(its), 80):
+                parte = its[i:i + 80]
+                ids = ",".join(x["id"] for x in parte)
+                m.req("PATCH", f"store_products?id=in.({ids})", {"category": cat, "subcategory": sub}, {"Prefer": "return=minimal"})
+                lids = ",".join(x["listing_id"] for x in parte if x["listing_id"])
+                if lids:
+                    m.req("PATCH", f"listings?id=in.({lids})&web_source=not.is.null", {"category": cat, "subcategory": sub},
+                          {"Prefer": "return=minimal"})
+        print(f"   {cambios} de {len(items)} productos cambiaron de categoría")
+        r["reclasificado_el"] = time.strftime("%Y-%m-%d %H:%M")
+        guardar(path, filas)
+    resumen(filas)
+
+
 # ---------------------------------------------------------------- etapa 4
 def reporte(path: str):
     filas = leer(path)
@@ -503,7 +544,7 @@ def resumen(filas: list[dict]):
 
 def main():
     ap = argparse.ArgumentParser(description="Pipeline de comercios de Michimi")
-    ap.add_argument("etapa", choices=["buscar", "plantilla", "revisar", "emails", "invitar", "catalogar", "reporte"])
+    ap.add_argument("etapa", choices=["buscar", "reclasificar", "plantilla", "revisar", "emails", "invitar", "catalogar", "reporte"])
     ap.add_argument("--csv", default="tiendas.csv")
     ap.add_argument("--modelo", default="qwen2.5:7b")
     ap.add_argument("--max", type=int, default=300)
@@ -516,6 +557,8 @@ def main():
     INTERACTIVO = a.panel
     if a.etapa == "buscar":
         buscar(a.csv, a.nuevos)
+    elif a.etapa == "reclasificar":
+        reclasificar(a.csv, a.modelo)
     elif a.etapa == "plantilla":
         plantilla(a.csv)
     elif a.etapa == "revisar":

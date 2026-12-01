@@ -30,6 +30,7 @@ ETAPAS = [
     ("4. Invitar", "invitar", "Crea la invitación en Michimi de cada negocio apto o marcado con si."),
     ("5. Catalogar", "catalogar", "Baja los productos (primero los marcados con si, al azar). Usa Ollama."),
     ("6. Reporte", "reporte", "Genera reporte.csv con links de reclamo y vista previa."),
+    ("Reclasificar catalogados", "reclasificar", "Vuelve a clasificar los productos ya cargados (arregla los que quedaron en una categoría equivocada)."),
 ]
 
 

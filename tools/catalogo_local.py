@@ -352,7 +352,8 @@ def categorias_de(rubro: str) -> list[str]:
     for clave, cats in RUBRO_CATEGORIAS.items():
         if clave in r:
             return cats
-    return ["muebles"]
+    # Rubro desconocido: la IA elige entre TODAS las categorías (antes caía en Hogar y una remera terminaba en "Baño").
+    return [c for c in CATEGORIAS if c != "otros"]
 
 
 REGLAS = [
@@ -532,7 +533,7 @@ Respondé solo JSON: {{"opcion": "<clave exacta>"}}""")
     return c, next(iter(CATEGORIAS[c]["subs"]))
 
 
-def clasificar_lote(modelo: str, items: list[dict], cats: list[str], tam: int = 15) -> None:
+def _clasificar_en(modelo: str, items: list[dict], cats: list[str], tam: int = 15) -> None:
     """Clasifica muchos productos de a `tam` por pedido a Ollama (mucho más rápido que de a uno).
     Escribe category y subcategory en cada item."""
     opciones = {f"{c}/{s}": f"{CATEGORIAS[c]['label']} > {label}" for c in cats for s, label in CATEGORIAS[c]["subs"].items()}
@@ -598,6 +599,44 @@ Respondé solo JSON, con cada producto y el número elegido. Ejemplo: {{"P1": 4,
             else:
                 p["category"], p["subcategory"] = defecto
         log(f"   clasificados {min(i + tam, len(pend))}/{len(pend)} (lote {n}/{total}, {ok}/{len(grupo)} con IA, {int(time.time() - inicio)} s)")
+
+
+def clasificar_lote(modelo: str, items: list[dict], cats: list[str], tam: int = 15) -> None:
+    """Clasifica en dos pasos cuando hay varias categorías posibles: primero la categoría
+    (pocas opciones, el modelo acierta) y después la subcategoría dentro de esa categoría."""
+    if len(cats) <= 2:
+        _clasificar_en(modelo, items, cats, tam)
+        return
+    lista = "\n".join(f"{n}. {CATEGORIAS[c]['label']}" for n, c in enumerate(cats, 1))
+    elegida: dict[int, str] = {}
+    for i in range(0, len(items), tam):
+        grupo = items[i:i + tam]
+        prods = "\n".join(f"P{j + 1}: {((p.get('hint') or '') + ' ' + p['title']).strip()}" for j, p in enumerate(grupo))
+        r = ollama(modelo, f"""Sos un clasificador de productos de una tienda de Paraguay.
+Elegí para cada producto el NÚMERO de la categoría general que le corresponde.
+
+CATEGORÍAS:
+{lista}
+
+PRODUCTOS:
+{prods}
+
+Respondé solo JSON, con cada producto y el número elegido. Ejemplo: {{"P1": 4, "P2": 11}}""") or {}
+        for j, _p in enumerate(grupo):
+            v = r.get(f"P{j + 1}", r.get(str(j + 1))) if isinstance(r, dict) else None
+            try:
+                k = int(str(v).strip().split()[0].rstrip(".")) - 1
+            except (ValueError, IndexError):
+                k = -1
+            if 0 <= k < len(cats):
+                elegida[i + j] = cats[k]
+        log(f"   categorías: {min(i + tam, len(items))}/{len(items)}")
+    grupos: dict[str, list[dict]] = {}
+    for idx, p in enumerate(items):
+        grupos.setdefault(elegida.get(idx, cats[0]), []).append(p)
+    for c, lista_c in grupos.items():
+        log(f"   subcategorías de {CATEGORIAS[c]['label']}: {len(lista_c)} productos")
+        _clasificar_en(modelo, lista_c, [c], tam)
 
 
 def extraer_con_ia(modelo: str, url: str, pagina: str) -> dict | None:
