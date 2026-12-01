@@ -51,10 +51,10 @@ begin
   for p in select * from store_products where invite_code = p_code and status = 'pendiente'
              and coalesce(price_amount, 0) > 0 and cardinality(image_urls) > 0 loop
     v_desc := trim(coalesce(p.description, ''));
-    if char_length(v_desc) < 20 then v_desc := rpad(trim(p.title || '. ' || v_desc), 20, '.'); end if;
+    if char_length(v_desc) < 20 then v_desc := trim(p.title || '. ' || v_desc); v_desc := rpad(v_desc, greatest(char_length(v_desc), 20), '.'); end if;
     insert into listings (seller_id, store_id, kind, price_type, title, description, category, subcategory, condition,
                           price_amount, currency, country, city, attributes, web_source)
-    values (auth.uid(), v_store, 'producto', 'fijo', left(rpad(p.title, 6, '.'), 90), left(v_desc, 4000), p.category, p.subcategory, 'nuevo',
+    values (auth.uid(), v_store, 'producto', 'fijo', left(rpad(trim(p.title), greatest(char_length(trim(p.title)), 6), '.'), 90), left(v_desc, 4000), p.category, p.subcategory, 'nuevo',
             p.price_amount, p.currency, 'PY', coalesce(nullif(v.city, ''), 'Asunción'), '{}',
             coalesce(nullif(p.source_url, ''), v.website, v.name))
     returning id into v_id;
