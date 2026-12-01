@@ -32,7 +32,9 @@ begin
       'operaciones_completadas', (select count(*) from operations where status = 'completada' and completed_at >= desde),
       'tiendas', (select count(*) from stores where deleted_at is null),
       'tiendas_reclamadas', (select count(*) from store_invites where status = 'reclamada'),
-      'invitaciones', (select count(*) from store_invites where status <> 'descartada')
+      'invitaciones', (select count(*) from store_invites where status <> 'descartada'),
+      'robots', (select coalesce(sum(visits), 0) from bot_visits where day >= desde::date),
+      'robots_prev', (select coalesce(sum(visits), 0) from bot_visits where day >= antes::date and day < desde::date)
     ),
     'serie', (
       select jsonb_agg(jsonb_build_object(
@@ -41,6 +43,7 @@ begin
         'publicaciones', (select count(*) from listings l where l.created_at::date = g.dia),
         'visitas', (select count(*) from listing_events e where e.kind = 'view' and e.day = g.dia),
         'consultas', (select count(*) from conversations c where c.created_at::date = g.dia),
+        'robots', (select coalesce(sum(b.visits), 0) from bot_visits b where b.day = g.dia),
         -- publicaciones que existían ese día (creadas antes y no borradas todavía)
         'total_publicaciones', (select count(*) from listings l where l.created_at::date <= g.dia
                                   and (l.deleted_at is null or l.deleted_at::date > g.dia))
@@ -62,6 +65,11 @@ begin
         from listing_events e join listings l on l.id = e.listing_id
         where e.kind = 'view' and e.day >= desde::date
         group by l.category order by count(*) desc limit 8) t
+    ),
+    'robots_por_tipo', (
+      select coalesce(jsonb_agg(t order by t.visitas desc), '[]'::jsonb) from (
+        select bot, sum(visits)::bigint as visitas from bot_visits where day >= desde::date
+        group by bot order by sum(visits) desc) t
     ),
     'top_consultados', (
       select coalesce(jsonb_agg(t order by t.consultas desc), '[]'::jsonb) from (

@@ -30,7 +30,11 @@ function esRobot(): boolean {
  */
 export function ViewTracker({ listingId }: { listingId: string }) {
   useEffect(() => {
-    if (esRobot()) return;
+    if (esRobot()) {
+      // No es una visita de una persona, pero se mide aparte en el tablero (robots por día).
+      if (typeof navigator !== "undefined") supabaseBrowser().rpc("record_bot_visit", { p_ua: navigator.userAgent || "" }).then(() => {});
+      return;
+    }
     let hecho = false;
     const contar = () => {
       if (hecho || document.visibilityState !== "visible") return;

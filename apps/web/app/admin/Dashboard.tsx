@@ -3,13 +3,14 @@ import { CATEGORIES, formatMoney, type CategorySlug, type CurrencyCode } from "@
 import { supabaseServer } from "@/lib/supabase/server";
 import { photoUrl } from "@/lib/photo";
 
-type Dia = { dia: string; usuarios: number; publicaciones: number; visitas: number; consultas: number; total_publicaciones: number };
+type Dia = { dia: string; usuarios: number; publicaciones: number; visitas: number; consultas: number; robots: number; total_publicaciones: number };
 type K = Record<string, number>;
 type Data = {
   dias: number; kpis: K; serie: Dia[];
   top_vistos: { id: string; title: string; price_amount: number | null; currency: CurrencyCode; status: string; vitrina: boolean; foto: string | null; visitas: number }[];
   top_categorias: { category: string; visitas: number }[];
   top_consultados: { id: string; title: string; consultas: number }[];
+  robots_por_tipo: { bot: string; visitas: number }[];
 };
 
 const PERIODOS = [[7, "7 días"], [30, "30 días"], [90, "90 días"], [365, "1 año"]] as const;
@@ -95,6 +96,7 @@ export async function Dashboard({ dias }: { dias: number }) {
         <Kpi label="Publicaciones activas" valor={k.publicaciones_activas} sub={<span className="text-xs text-ink-soft">{n(k.publicaciones_usuarios)} de personas · {n(k.publicaciones_tiendas)} de tiendas · {n(k.publicaciones_vitrina)} vitrina</span>} />
         <Kpi label={`Publicaciones nuevas (${dias} d)`} valor={k.publicaciones_nuevas} sub={<Var ahora={k.publicaciones_nuevas} antes={k.publicaciones_nuevas_prev} />} />
         <Kpi label="Tiendas" valor={k.tiendas} sub={<span className="text-xs text-ink-soft">{n(k.tiendas_reclamadas)} reclamadas de {n(k.invitaciones)} invitadas</span>} />
+        <Kpi label={`Visitas de robots (${dias} d)`} valor={k.robots} sub={<><Var ahora={k.robots} antes={k.robots_prev} /><p className="text-xs text-ink-soft">buscadores rastreando el sitio (no cuentan como visitas)</p></>} />
         <Kpi label="Conversión visita → consulta" valor={k.visitas ? Math.round((k.consultas / k.visitas) * 1000) / 10 : 0} sub={<span className="text-xs text-ink-soft">% de visitas que terminan en consulta</span>} />
       </section>
 
@@ -103,6 +105,18 @@ export async function Dashboard({ dias }: { dias: number }) {
         <Grafico titulo="Visitas por día" serie={d.serie} campo="visitas" tipo="barras" />
         <Grafico titulo="Usuarios nuevos por día" serie={d.serie} campo="usuarios" tipo="barras" />
         <Grafico titulo="Publicaciones nuevas por día" serie={d.serie} campo="publicaciones" tipo="barras" />
+        <Grafico titulo="Visitas de robots por día (Google, Bing, IA…)" serie={d.serie} campo="robots" tipo="barras" />
+        <div className="rounded-card border border-line bg-card p-3">
+          <h2 className="mb-2 text-sm font-semibold">Robots que nos visitan ({dias} d)</h2>
+          {(d.robots_por_tipo ?? []).map((b) => (
+            <div key={b.bot} className="mb-1.5">
+              <div className="flex justify-between text-xs"><span>{b.bot}</span><span className="tabular-nums">{n(b.visitas)}</span></div>
+              <div className="h-1.5 rounded bg-line"><div className="h-1.5 rounded bg-ink" style={{ width: `${(b.visitas / Math.max(1, ...(d.robots_por_tipo ?? []).map((x) => x.visitas))) * 100}%` }} /></div>
+            </div>
+          ))}
+          {!d.robots_por_tipo?.length && <p className="text-sm text-ink-soft">Sin visitas de robots en este período.</p>}
+          <p className="mt-2 text-xs text-ink-soft">Que Google pase seguido es buena señal: está indexando las publicaciones.</p>
+        </div>
       </section>
 
       <section className="grid gap-3 md:grid-cols-3">
@@ -143,7 +157,7 @@ export async function Dashboard({ dias }: { dias: number }) {
           </div>
         </div>
       </section>
-      <p className="text-xs text-ink-soft">Visitas: una por persona, por publicación y por día; no cuentan las del propio vendedor. Activos: usuarios que iniciaron sesión en el período.</p>
+      <p className="text-xs text-ink-soft">Visitas: una por persona, por publicación y por día; no cuentan las del propio vendedor. Activos: usuarios que iniciaron sesión en el período. Robots: buscadores y vistas previas de links, medidos aparte.</p>
     </div>
   );
 }
