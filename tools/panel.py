@@ -101,7 +101,14 @@ class Panel:
     def correr(self, etapa: str):
         if self.proc:
             return
-        args = [sys.executable, "-u", SCRIPT, etapa, "--panel", "--modelo", self.modelo.get().strip() or "qwen2.5:7b"]
+        with open(SCRIPT, encoding="utf-8") as f:
+            soporta_panel = "--panel" in f.read()
+        if not soporta_panel:
+            messagebox.showwarning("Michimi", "Tu pipeline_tiendas.py es una versión vieja: reemplazalo por el último "
+                                   "que te pasé. Mientras tanto corre igual, pero sin el botón Continuar.")
+        args = [sys.executable, "-u", SCRIPT, etapa, "--modelo", self.modelo.get().strip() or "qwen2.5:7b"]
+        if soporta_panel:
+            args.append("--panel")
         if etapa == "buscar":
             args += ["--nuevos", self.nuevos.get()]
         if etapa == "catalogar":
