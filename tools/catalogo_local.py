@@ -534,31 +534,56 @@ def clasificar_lote(modelo: str, items: list[dict], cats: list[str], tam: int = 
             pend.append(p)
     if not pend:
         return
-    lista = "\n".join(f"- {k}: {v}" for k, v in opciones.items())
+    # Opciones numeradas: a los modelos chicos les cuesta copiar claves largas, pero eligen bien un número.
+    claves = list(opciones)
+    lista = "\n".join(f"{n}. {opciones[k]}" for n, k in enumerate(claves, 1))
+    por_texto = {}
+    for k in claves:
+        c, sub = k.split("/", 1)
+        por_texto[k.lower()] = k
+        por_texto[sub.lower()] = k
+        por_texto[opciones[k].lower()] = k
+        por_texto[CATEGORIAS[c]["subs"][sub].lower()] = k
+
+    def elegir(v) -> str | None:
+        if isinstance(v, (int, float)) or (isinstance(v, str) and v.strip().isdigit()):
+            i = int(v) - 1
+            return claves[i] if 0 <= i < len(claves) else None
+        if isinstance(v, str):
+            t = v.strip().lower()
+            if t in por_texto:
+                return por_texto[t]
+            m = re.match(r"\s*(\d+)", t)
+            if m:
+                return elegir(m.group(1))
+        return None
+
     total = (len(pend) + tam - 1) // tam
     for n, i in enumerate(range(0, len(pend), tam), 1):
         grupo = pend[i:i + tam]
         inicio = time.time()
-        prods = "\n".join(f"{j + 1}. {(p.get('hint') or '').strip()} {p['title']}".strip() for j, p in enumerate(grupo))
-        r = ollama(modelo, f"""Clasificá cada producto de una tienda paraguaya en UNA de estas opciones.
-Opciones (clave: significado):
+        prods = "\n".join(f"P{j + 1}: {((p.get('hint') or '') + ' ' + p['title']).strip()}" for j, p in enumerate(grupo))
+        r = ollama(modelo, f"""Sos un clasificador de productos de una tienda de Paraguay.
+Elegí para cada producto el NÚMERO de la categoría que mejor le corresponde.
+
+CATEGORÍAS:
 {lista}
 
-Productos:
+PRODUCTOS:
 {prods}
 
-Respondé solo JSON con el número de cada producto y la clave exacta elegida:
-{{"r": {{"1": "<clave>", "2": "<clave>"}}}}""") or {}
+Respondé solo JSON, con cada producto y el número elegido. Ejemplo: {{"P1": 4, "P2": 11}}""") or {}
         res = r.get("r", r) if isinstance(r, dict) else {}
         ok = 0
         for j, p in enumerate(grupo):
-            k = str(res.get(str(j + 1), "")).strip() if isinstance(res, dict) else ""
-            if k in opciones:
+            v = res.get(f"P{j + 1}", res.get(str(j + 1))) if isinstance(res, dict) else None
+            k = elegir(v)
+            if k:
                 p["category"], p["subcategory"] = tuple(k.split("/", 1))
                 ok += 1
             else:
                 p["category"], p["subcategory"] = defecto
-        log(f"   clasificados {min(i + tam, len(pend))}/{len(pend)} (lote {n}/{total}, {ok} con IA, {int(time.time() - inicio)} s)")
+        log(f"   clasificados {min(i + tam, len(pend))}/{len(pend)} (lote {n}/{total}, {ok}/{len(grupo)} con IA, {int(time.time() - inicio)} s)")
 
 
 def extraer_con_ia(modelo: str, url: str, pagina: str) -> dict | None:
