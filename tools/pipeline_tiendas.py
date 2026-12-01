@@ -74,6 +74,9 @@ COLUMNAS = [
 ]
 
 
+INTERACTIVO = False   # True cuando lo corre panel.py (botón "Continuar" ante bloqueos)
+
+
 # ---------------------------------------------------------------- CSV
 def leer(path: str) -> list[dict]:
     if not os.path.exists(path):
@@ -243,7 +246,13 @@ def buscar(path: str, nuevos: int):
             # Varias búsquedas seguidas vacías = nos están bloqueando, no es que no haya negocios.
             fallas += 1
             print(f"   0 resultados ({msg[:70]})")
-            if fallas >= 4:
+            if fallas >= 4 and INTERACTIVO:
+                # Desde el panel: avisa y espera a que reinicies el router y aprietes "Continuar".
+                print("@@BLOQUEO@@", flush=True)
+                input()
+                fallas = 0
+                print("   continúo con la IP nueva…", flush=True)
+            elif fallas >= 4:
                 if fallas >= 12:
                     guardar(path, filas)
                     sys.exit("\nLos buscadores nos siguen bloqueando. Quedó todo guardado: esperá unas horas "
@@ -501,7 +510,10 @@ def main():
     ap.add_argument("--lote", type=int, default=20)
     ap.add_argument("--minimo", type=int, default=5)
     ap.add_argument("--nuevos", type=int, default=500)
+    ap.add_argument("--panel", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
+    global INTERACTIVO
+    INTERACTIVO = a.panel
     if a.etapa == "buscar":
         buscar(a.csv, a.nuevos)
     elif a.etapa == "plantilla":
