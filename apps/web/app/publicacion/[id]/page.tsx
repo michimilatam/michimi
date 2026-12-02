@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
-import { CATEGORIES, CONDITIONS, subcategoryLabel, formatMoney, formatPrice, summarize, BADGE_LABEL, type CategorySlug, type Condition, type CurrencyCode } from "@michimi/core";
+import { FIELD_LABEL, CATEGORIES, CONDITIONS, subcategoryLabel, formatMoney, formatPrice, summarize, BADGE_LABEL, type CategorySlug, type Condition, type CurrencyCode } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { photoUrl } from "@/lib/photo";
 import { ContactButtons } from "./ContactButtons";
@@ -109,7 +109,7 @@ export default async function Publicacion({ params, searchParams }: { params: P;
         <section className="rounded-card border border-line bg-card p-4 text-[15px]">
           <h2 className="font-semibold">Ficha</h2>
           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
-            {attrs.map(([k, v]) => (<Fragment key={k}><dt className="text-ink-soft capitalize">{k.replace("_", " ")}</dt><dd>{v}</dd></Fragment>))}
+            {attrs.map(([k, v]) => (<Fragment key={k}><dt className="text-ink-soft">{FIELD_LABEL[k] ?? k.replace("_", " ")}</dt><dd>{v}</dd></Fragment>))}
             <dt className="text-ink-soft">Fotos</dt><dd>{photos.length} ángulos</dd>
             {l.accessories && (<><dt className="text-ink-soft">Incluye</dt><dd>{l.accessories}</dd></>)}
           </dl>
