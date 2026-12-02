@@ -7,7 +7,15 @@ import { ServiceCard, type ServiceCardData } from "@/components/ServiceCard";
 import { SaveSearch } from "@/components/SaveSearch";
 import { AutoFilterForm } from "@/components/AutoFilterForm";
 
-type SP = Promise<{ q?: string; cat?: string; sub?: string; cond?: string; cur?: string; orden?: string; region?: string; tipo?: string }>;
+const M2 = [
+  { v: "100", l: "Hasta 100 m²", min: 0, max: 100 },
+  { v: "100-300", l: "100 a 300 m²", min: 100, max: 300 },
+  { v: "300-1000", l: "300 a 1.000 m²", min: 300, max: 1000 },
+  { v: "1000-10000", l: "1.000 m² a 1 ha", min: 1000, max: 10000 },
+  { v: "10000", l: "Más de 1 ha", min: 10000, max: 0 },
+];
+
+type SP = Promise<{ q?: string; cat?: string; sub?: string; cond?: string; cur?: string; orden?: string; region?: string; tipo?: string; op?: string; dorm?: string; m2?: string }>;
 
 export default async function Home({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
@@ -18,7 +26,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   const supabase = await supabaseServer();
   const SELECT = "id,title,price_amount,price_type,currency,condition,city,region,status,seller_id,coverage_regions,subcategory,listing_photos(path,thumb_path,position),seller:profiles!listings_seller_id_fkey(display_name,avatar_url,profession,professional_status)";
   // Portada sin filtros ni orden: mezcla aleatoria, así cada visita muestra productos distintos.
-  const random = !servicios && !sp.q && !sp.cat && !sp.sub && !sp.region && !sp.cond && !sp.cur && !sp.orden;
+  const random = !servicios && !sp.q && !sp.op && !sp.dorm && !sp.m2 && !sp.cat && !sp.sub && !sp.region && !sp.cond && !sp.cur && !sp.orden;
   let randomIds: string[] | null = null;
   if (random) {
     const { data: ids } = await supabase.from("listings").select("id").eq("country", country).eq("kind", "producto").eq("status", "activa").order("created_at", { ascending: false }).limit(3000);
@@ -41,6 +49,15 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   if (cat && sp.sub) query = query.eq("subcategory", sp.sub);
   if (!servicios && sp.cond) query = query.eq("condition", sp.cond);
   if (sp.cur) query = query.eq("currency", sp.cur);
+  // Filtros propios de inmuebles
+  if (cat === "inmuebles") {
+    if (sp.op === "venta") query = query.ilike("attributes->>operacion", "%venta%");
+    if (sp.op === "alquiler") query = query.in("attributes->>operacion", ["Alquiler", "Venta o alquiler"]);
+    if (sp.op === "temporario") query = query.eq("attributes->>operacion", "Alquiler temporario");
+    if (Number(sp.dorm) > 0) query = query.gte("dormitorios_n", Number(sp.dorm));
+    const m2 = M2.find((x) => x.v === sp.m2);
+    if (m2) { if (m2.min) query = query.gte("superficie_n", m2.min); if (m2.max) query = query.lt("superficie_n", m2.max); }
+  }
   if (randomIds) query = query.in("id", randomIds.length ? randomIds : ["00000000-0000-0000-0000-000000000000"]);
   query = sp.orden === "precio" ? query.order("price_amount", { nullsFirst: false }) : query.order("created_at", { ascending: false });
   const { data: raw, error } = await query;
@@ -133,13 +150,40 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
                     </select>
                   </div>
                 )}
-                <div>
+                {sp.cat === "inmuebles" && (
+                  <>
+                    <div>
+                      <label className="label" htmlFor="op">Operación</label>
+                      <select id="op" name="op" defaultValue={sp.op ?? ""} className="field">
+                        <option value="">Venta y alquiler</option>
+                        <option value="venta">Venta</option>
+                        <option value="alquiler">Alquiler</option>
+                        <option value="temporario">Alquiler temporario</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="label" htmlFor="dorm">Dormitorios</label>
+                      <select id="dorm" name="dorm" defaultValue={sp.dorm ?? ""} className="field">
+                        <option value="">Cualquiera</option>
+                        {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}{n === 4 ? " o más" : "+"}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="label" htmlFor="m2">Superficie</label>
+                      <select id="m2" name="m2" defaultValue={sp.m2 ?? ""} className="field">
+                        <option value="">Cualquiera</option>
+                        {M2.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}
+                      </select>
+                    </div>
+                  </>
+                )}
+                {sp.cat !== "inmuebles" && <div>
                   <label className="label" htmlFor="cond">Estado</label>
                   <select id="cond" name="cond" defaultValue={sp.cond ?? ""} className="field">
                     <option value="">Cualquiera</option>
                     {Object.entries(CONDITIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
-                </div>
+                </div>}
               </>
             )}
             <div>

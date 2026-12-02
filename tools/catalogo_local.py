@@ -159,6 +159,21 @@ CATEGORIAS = {
    "camiones-y-maquinaria-pesada": "Camiones y maquinaria pesada"
   }
  },
+ "inmuebles": {
+  "label": "Inmuebles y terrenos",
+  "subs": {
+   "casas": "Casas",
+   "departamentos": "Departamentos",
+   "duplex": "Dúplex",
+   "terrenos-y-lotes": "Terrenos y lotes",
+   "quintas-y-casas-de-fin-de-semana": "Quintas y casas de fin de semana",
+   "campos-y-estancias": "Campos y estancias",
+   "locales-comerciales": "Locales comerciales",
+   "oficinas": "Oficinas",
+   "depositos-y-galpones": "Depósitos y galpones",
+   "alquiler-temporario": "Alquiler temporario"
+  }
+ },
  "repuestos": {
   "label": "Repuestos y accesorios para vehículos",
   "subs": {
@@ -342,6 +357,8 @@ RUBRO_CATEGORIAS = {
     "mascota": ["mascotas"],
     "libro": ["libros", "negocios"],
     "papeler": ["negocios", "libros"],
+    "inmobil": ["inmuebles"],
+    "inmueble": ["inmuebles"],
 }
 
 

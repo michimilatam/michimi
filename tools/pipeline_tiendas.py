@@ -145,7 +145,8 @@ NO_NEGOCIO = re.compile(r"(facebook|instagram|tiktok|youtube|twitter|x\.com|link
                         r"google|wikipedia|tripadvisor|yelp|paginasamarillas|guia|directorio|infonegocios|cylex|"
                         r"abc\.com\.py|ultimahora|lanacion\.com\.py|hoy\.com\.py|npy|unicanal|telefuturo|"
                         r"\.gov\.py|\.edu\.py|\.mil\.py|blogspot|wordpress\.com|wixsite|linktr\.ee|computrabajo|"
-                        r"reddit|quora|scribd|issuu|tuugo|empresite|dnb\.com|bumeran|kompass|foursquare)", re.I)
+                        r"reddit|quora|scribd|issuu|tuugo|empresite|dnb\.com|bumeran|kompass|foursquare|"
+                        r"infocasas|properati|zonaprop|inmuebles24|encuentra24|argenprop|lamudi|trovit|mitula|nuroa)", re.I)
 TEL = re.compile(r"(?:\+?595[\s-]?|\b0)(9[6-9]\d|21|61|71|336|521)[\s-]?\d{3}[\s-]?\d{3,4}\b")
 IG = re.compile(r"instagram\.com/([A-Za-z0-9_.]{2,30})", re.I)
 
@@ -153,8 +154,14 @@ IG = re.compile(r"instagram\.com/([A-Za-z0-9_.]{2,30})", re.I)
 def consultas() -> list[tuple[str, str, str, str]]:
     """(consulta, rubro, categoria, tipo). Primero las nacionales por subcategoría, después por ciudad."""
     out = []
+    # Inmobiliarias: búsquedas propias (una "tienda de casas" no existe; se busca la inmobiliaria).
+    for q in ["inmobiliaria Paraguay", "inmobiliarias en Asunción", "venta de terrenos en cuotas Paraguay",
+              "loteamiento terrenos Paraguay", "alquiler de departamentos Asunción inmobiliaria",
+              "venta de casas Paraguay inmobiliaria", "desarrolladora inmobiliaria Paraguay",
+              "venta de campos y estancias Paraguay", "alquiler de locales comerciales Paraguay"]:
+        out.append((q, "Inmuebles y terrenos", "inmuebles", "inmobiliaria"))
     for slug, c in cl.CATEGORIAS.items():
-        if slug == "otros":
+        if slug in ("otros", "inmuebles"):
             continue
         for sub in c["subs"].values():
             out.append((f"tienda {sub.lower()} Paraguay", c["label"], slug, "producto"))
@@ -162,8 +169,9 @@ def consultas() -> list[tuple[str, str, str, str]]:
     for sv in SERVICIOS:
         out.append((f"{sv.lower()} Paraguay", "Servicios: " + sv, "servicios", "servicio"))
     for ciudad in CIUDADES:
+        out.append((f"inmobiliaria en {ciudad}", "Inmuebles y terrenos", "inmuebles", "inmobiliaria"))
         for slug, c in cl.CATEGORIAS.items():
-            if slug != "otros":
+            if slug not in ("otros", "inmuebles"):
                 out.append((f"tienda de {c['label'].lower()} en {ciudad}", c["label"], slug, "producto"))
         for sv in SERVICIOS:
             out.append((f"{sv.lower()} en {ciudad} Paraguay", "Servicios: " + sv, "servicios", "servicio"))

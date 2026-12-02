@@ -15,7 +15,7 @@ export function AutoFilterForm({ children, className }: { children: ReactNode; c
         const form = e.currentTarget;
         const fd = new FormData(form);
         // Si cambió la categoría, la subcategoría anterior ya no aplica.
-        if ((e.target as unknown as HTMLSelectElement).name === "cat") fd.delete("sub");
+        if ((e.target as unknown as HTMLSelectElement).name === "cat") { fd.delete("sub"); fd.delete("op"); fd.delete("dorm"); fd.delete("m2"); }
         const params = new URLSearchParams();
         for (const [k, v] of fd) if (typeof v === "string" && v) params.set(k, v);
         const qs = params.toString();
