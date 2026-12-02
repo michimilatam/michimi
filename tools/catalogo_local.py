@@ -841,6 +841,19 @@ class Michimi:
         h.update(extra or {})
         r = urllib.request.Request(f"{self.url}/rest/v1/{path}", method=method, headers=h,
                                    data=json.dumps(body).encode() if body is not None else None)
+        # Si se corta internet (router, DNS), espera y reintenta hasta ~15 minutos en vez de frenar todo.
+        esperas = [10, 20, 30, 60, 120, 180, 300, 300]
+        for intento in range(len(esperas) + 1):
+            try:
+                return self._req_http(r)      # los errores de Supabase (403, 400…) frenan con su mensaje
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+                if intento == len(esperas):
+                    sys.exit(f"Sin conexión con Supabase después de varios intentos ({e}). Revisá internet y volvé a correr la misma etapa.")
+                log(f"   sin conexión ({e}). Reintento en {esperas[intento]} s…")
+                time.sleep(esperas[intento])
+        return None
+
+    def _req_http(self, r):
         try:
             with urllib.request.urlopen(r, timeout=60) as resp:
                 t = resp.read()
