@@ -20,6 +20,7 @@ const tree = {
   muebles: { label: "Hogar, muebles y jardín", fields: ["medidas"], subs: ["Living y comedor", "Dormitorio", "Cocina y vajilla", "Baño", "Decoración", "Iluminación", "Colchones y textiles", "Jardín y exterior", "Piletas y accesorios"] },
   herramientas: { label: "Herramientas y construcción", fields: ["marca", "modelo"], subs: ["Herramientas eléctricas", "Herramientas manuales", "Generadores y compresores", "Materiales de construcción", "Pinturas", "Plomería", "Electricidad", "Escaleras y andamios"] },
   vehiculos: { label: "Autos, motos y náutica", fields: ["marca", "modelo", "anio", "kilometraje"], subs: ["Autos", "Camionetas y SUV", "Motos", "Cuatriciclos", "Náutica", "Camiones y maquinaria pesada"] },
+  inmuebles: { label: "Inmuebles y terrenos", fields: ["operacion", "superficie_m2", "dormitorios", "banos"], subs: ["Casas", "Departamentos", "Dúplex", "Terrenos y lotes", "Quintas y casas de fin de semana", "Campos y estancias", "Locales comerciales", "Oficinas", "Depósitos y galpones", "Alquiler temporario"] },
   repuestos: { label: "Repuestos y accesorios para vehículos", fields: ["marca", "modelo"], subs: ["Repuestos de autos", "Repuestos de motos", "Neumáticos y llantas", "Audio y multimedia para autos", "Accesorios exteriores", "Accesorios interiores", "Herramientas para vehículos"] },
   moda: { label: "Ropa y calzado", fields: ["marca", "talle"], subs: ["Ropa de mujer", "Ropa de hombre", "Calzado de mujer", "Calzado de hombre", "Ropa deportiva", "Carteras, bolsos y mochilas", "Accesorios de moda"] },
   joyas: { label: "Joyas y relojes", fields: ["marca", "material"], subs: ["Relojes", "Anillos", "Collares y cadenas", "Aros", "Pulseras", "Bijouterie", "Lentes de sol"] },
@@ -56,4 +57,10 @@ export function subcategoryLabel(cat: string | null | undefined, sub: string | n
 export const FIELD_LABEL: Record<string, string> = {
   marca: "Marca", modelo: "Modelo", bateria_pct: "Salud de batería (%)", medidas: "Medidas (alto × ancho × prof.)",
   anio: "Año", kilometraje: "Kilometraje", talle: "Talle", material: "Material", autor: "Autor / artista",
+  operacion: "Operación", superficie_m2: "Superficie (m²)", dormitorios: "Dormitorios", banos: "Baños",
+};
+
+/** Campos de detalle que se eligen de una lista en vez de escribirse. */
+export const FIELD_OPTIONS: Record<string, readonly string[]> = {
+  operacion: ["Venta", "Alquiler", "Venta o alquiler", "Alquiler temporario"],
 };

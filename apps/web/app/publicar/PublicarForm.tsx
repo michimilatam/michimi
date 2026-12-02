@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  CATEGORIES, CONDITIONS, FIELD_LABEL, PRICE_TYPES, type PriceType, type ListingKind, COUNTRIES, COUNTRY_CODES, CURRENCIES, currenciesFor, flag, listingDraftSchema, parseMoney,
+  CATEGORIES, CONDITIONS, FIELD_LABEL, FIELD_OPTIONS, PRICE_TYPES, type PriceType, type ListingKind, COUNTRIES, COUNTRY_CODES, CURRENCIES, currenciesFor, flag, listingDraftSchema, parseMoney,
   type CategorySlug, type CountryCode, type CurrencyCode,
 } from "@michimi/core";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -270,7 +270,15 @@ export function PublicarForm({ initialCountry, initialKind = "producto", edit, d
         {kind === "producto" && category && CATEGORIES[category].fields.map((k) => (
           <div key={k}>
             <label className="label" htmlFor={`attr_${k}`}>{FIELD_LABEL[k] ?? k} <span className="font-normal">(opcional)</span></label>
-            <input id={`attr_${k}`} name={`attr_${k}`} defaultValue={edit?.attributes?.[k] ?? ""} className="field" />
+            {FIELD_OPTIONS[k] ? (
+              <select id={`attr_${k}`} name={`attr_${k}`} defaultValue={edit?.attributes?.[k] ?? ""} className="field">
+                <option value="">Elegí…</option>
+                {FIELD_OPTIONS[k].map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            ) : (
+              <input id={`attr_${k}`} name={`attr_${k}`} defaultValue={edit?.attributes?.[k] ?? ""} className="field"
+                inputMode={["superficie_m2", "dormitorios", "banos", "anio", "kilometraje"].includes(k) ? "numeric" : undefined} />
+            )}
           </div>
         ))}
 
