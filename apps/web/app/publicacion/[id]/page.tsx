@@ -13,6 +13,8 @@ import { FavoriteButton } from "@/components/FavoriteButton";
 import { ReportButton } from "@/components/ReportButton";
 import { ViewTracker } from "@/components/ViewTracker";
 import { StatsPanel, statsTips, getStats } from "@/components/ListingStats";
+import { ListingCard, type ListingCardData } from "@/components/ListingCard";
+import { SITE, productUrl, serviceUrl } from "@/lib/seo";
 
 type P = Promise<{ id: string }>;
 type SP = Promise<{ fotos_fallidas?: string }>;
@@ -56,9 +58,31 @@ export default async function Publicacion({ params, searchParams }: { params: P;
   const svc = l.kind === "servicio";
   const { data: fav } = auth.user ? await supabase.from("favorites").select("listing_id").eq("user_id", auth.user.id).eq("listing_id", l.id).maybeSingle() : { data: null };
   const days = Math.floor((Date.now() - new Date(l.availability_confirmed_at).getTime()) / 86_400_000);
+  // Publicaciones parecidas: enlaces internos que ayudan a Google a descubrir y valorar cada página.
+  const { data: related } = await supabase.from("listings")
+    .select("id,title,price_amount,price_type,currency,condition,city,region,status,seller_id,coverage_regions,subcategory,listing_photos(path,thumb_path,position),seller:profiles!listings_seller_id_fkey(display_name,avatar_url,profession,professional_status)")
+    .eq("category", l.category).eq("status", "activa").is("deleted_at", null).neq("id", l.id)
+    .eq(l.subcategory ? "subcategory" : "category", l.subcategory ?? l.category)
+    .order("created_at", { ascending: false }).limit(8);
+  const catLabel = CATEGORIES[l.category as CategorySlug]?.label;
+  const subLabel = subcategoryLabel(l.category, l.subcategory);
+  const catHref = svc ? serviceUrl() : productUrl(l.category);
+  const subHref = l.subcategory ? (svc ? serviceUrl(l.subcategory) : productUrl(l.category, l.subcategory)) : null;
+  const regionHref = l.region ? (svc ? serviceUrl(l.subcategory ?? undefined, l.region) : productUrl(l.category, l.subcategory ?? undefined, l.region)) : null;
+  const crumbs = [
+    { name: "Inicio", url: SITE },
+    { name: svc ? "Servicios" : catLabel, url: SITE + catHref },
+    ...(subHref && subLabel ? [{ name: subLabel, url: SITE + subHref }] : []),
+    { name: l.title, url: `${SITE}/publicacion/${l.id}` },
+  ];
 
   return (
+    <>
     <article className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.url })),
+      }) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(svc ? {
         "@context": "https://schema.org", "@type": "Service", name: l.title, description: l.description || l.title,
         serviceType: subcategoryLabel(l.category, l.subcategory) ?? "Servicio",
@@ -85,7 +109,11 @@ export default async function Publicacion({ params, searchParams }: { params: P;
 
       <div className="space-y-5">
         <div>
-          <p className="text-sm text-ink-soft">{CATEGORIES[l.category as CategorySlug]?.label}{subcategoryLabel(l.category, l.subcategory) ? ` › ${subcategoryLabel(l.category, l.subcategory)}` : ""} · {l.city}{l.region ? `, ${l.region}` : ""}</p>
+          <nav aria-label="Ubicación en el sitio" className="text-sm text-ink-soft">
+            <Link href={catHref} className="hover:underline">{svc ? "Servicios" : catLabel}</Link>
+            {subHref && subLabel && <> › <Link href={subHref} className="hover:underline">{subLabel}</Link></>}
+            {" · "}{regionHref ? <Link href={regionHref} className="hover:underline">{l.city}{l.region && l.region !== l.city ? `, ${l.region}` : ""}</Link> : l.city}
+          </nav>
           <div className="flex items-start justify-between gap-3"><h1 className="text-2xl font-bold">{l.title}</h1>{!isOwner && <FavoriteButton listingId={l.id} initial={!!fav} loggedIn={!!auth.user} />}</div>
           <p className="mt-2 text-3xl font-bold tabular-nums">{formatPrice({ priceType: l.price_type, amount: l.price_amount, currency: l.currency }, (a) => formatMoney({ amount: a, currency: l.currency as CurrencyCode }))}</p>
           <p className="mt-1 text-sm">
@@ -160,5 +188,17 @@ export default async function Publicacion({ params, searchParams }: { params: P;
         </section>}
       </div>
     </article>
+    {!!related?.length && (
+      <section className="mt-10">
+        <h2 className="mb-3 flex items-baseline justify-between text-lg font-semibold">
+          <span>Más {svc ? "servicios" : "publicaciones"} de {subLabel ?? catLabel}</span>
+          <Link href={subHref ?? catHref} className="text-sm font-normal underline">Ver todas</Link>
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {(related as unknown as ListingCardData[]).map((x) => <ListingCard key={x.id} l={x} />)}
+        </div>
+      </section>
+    )}
+    </>
   );
 }
