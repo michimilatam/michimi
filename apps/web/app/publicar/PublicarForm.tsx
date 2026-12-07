@@ -202,8 +202,8 @@ export function PublicarForm({ initialCountry, initialKind = "producto", edit, d
               <div key={p.path} className="relative">
                 <img src={photoUrl(p.path)} alt={`Foto actual ${i + 1}`} className="aspect-square w-full rounded-lg object-cover" />
                 {i === 0
-                  ? <span className="absolute bottom-1 left-1 rounded bg-ink px-1.5 text-[11px] text-lima">Portada</span>
-                  : <button type="button" onClick={() => setKept((k) => [p, ...k.filter((x) => x.path !== p.path)])} className="absolute bottom-1 left-1 rounded bg-card/90 px-1.5 text-[11px] font-semibold ring-1 ring-line">Hacer portada</button>}
+                  ? <span className="absolute bottom-1 left-1 rounded bg-ink px-1.5 text-xs text-lima">Portada</span>
+                  : <button type="button" onClick={() => setKept((k) => [p, ...k.filter((x) => x.path !== p.path)])} className="absolute bottom-1 left-1 rounded-full bg-card/95 px-3 py-2 text-xs font-semibold ring-1 ring-line">Hacer portada</button>}
                 <div className="absolute bottom-1 right-1 flex gap-0.5">
                   {i > 0 && <button type="button" aria-label={`Mover foto ${i + 1} a la izquierda`} onClick={() => setKept((k) => { const a = [...k]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; return a; })} className="h-6 w-6 rounded-full bg-ink/80 text-xs text-white">←</button>}
                   {i < kept.length - 1 && <button type="button" aria-label={`Mover foto ${i + 1} a la derecha`} onClick={() => setKept((k) => { const a = [...k]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; return a; })} className="h-6 w-6 rounded-full bg-ink/80 text-xs text-white">→</button>}
@@ -219,7 +219,7 @@ export function PublicarForm({ initialCountry, initialKind = "producto", edit, d
             {previews.map((src, i) => (
               <div key={src} className="relative">
                 <img src={src} alt={`Foto ${i + 1}`} className="aspect-square w-full rounded-lg object-cover" />
-                {i === 0 && kept.length === 0 && <span className="absolute bottom-1 left-1 rounded bg-ink px-1.5 text-[11px] text-lima">Portada</span>}
+                {i === 0 && kept.length === 0 && <span className="absolute bottom-1 left-1 rounded bg-ink px-1.5 text-xs text-lima">Portada</span>}
                 <div className="absolute bottom-1 right-1 flex gap-0.5">
                   {i > 0 && <button type="button" aria-label={`Mover foto ${i + 1} a la izquierda`} onClick={() => setFiles((k) => { const a = [...k]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; return a; })} className="h-6 w-6 rounded-full bg-ink/80 text-xs text-white">←</button>}
                   {i < files.length - 1 && <button type="button" aria-label={`Mover foto ${i + 1} a la derecha`} onClick={() => setFiles((k) => { const a = [...k]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; return a; })} className="h-6 w-6 rounded-full bg-ink/80 text-xs text-white">→</button>}

@@ -56,7 +56,7 @@ export default async function VistaProducto({ params }: { params: Promise<{ code
           <section className="rounded-card border border-line bg-card p-4 text-[15px]">
             <h2 className="font-semibold">Ficha</h2>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
-              <dt className="text-ink-soft">Fotos</dt><dd>{fotos.length} ángulos</dd>
+              <dt className="text-ink-soft">Fotos</dt><dd>{fotos.length} {fotos.length === 1 ? "foto" : "fotos"}</dd>
               <dt className="text-ink-soft">Entrega</dt><dd>Protegida con PIN</dd>
             </dl>
           </section>

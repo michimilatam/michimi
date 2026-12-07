@@ -76,7 +76,7 @@ export async function SeoListing(p: {
       <section className="pt-4">
         <h2 className="mb-2 text-sm font-semibold text-ink-soft">{p.sub ? "En otros departamentos" : "Ver también"}</h2>
         <ul className="flex flex-wrap gap-2">
-          {siblings.map((s) => <li key={s.href}><Link href={s.href} className="inline-block rounded-full border border-line bg-card px-3 py-1 text-sm hover:border-ink">{s.label}</Link></li>)}
+          {siblings.map((s) => <li key={s.href}><Link href={s.href} className="inline-flex min-h-11 items-center rounded-full border border-line bg-card px-4 text-sm hover:border-ink">{s.label}</Link></li>)}
         </ul>
       </section>
     </div>

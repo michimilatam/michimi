@@ -191,7 +191,7 @@ export function Chat(props: {
           return (
             <li key={m.id} className={`w-fit max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-[15px] ${mine ? "ml-auto bg-ink text-white" : "border border-line bg-card"}`}>
               {m.body}
-              <span className={`ml-2 align-bottom text-[10px] ${mine ? "text-white/60" : "text-ink-soft"}`}>
+              <span className={`ml-2 align-bottom text-xs ${mine ? "text-white/60" : "text-ink-soft"}`}>
                 {new Date(m.created_at).toLocaleTimeString("es-PY", { hour: "2-digit", minute: "2-digit" })}
               </span>
               {!mine && riskFlags(m.body).map((f) => (

@@ -35,13 +35,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Link href="/" aria-label="Michimi, inicio" className="mr-auto shrink-0 md:mr-0">
               <img src="/logo-horizontal-oscuro.svg" alt="Michimi" width={96} height={32} className="h-8 w-auto" />
             </Link>
-            <Suspense fallback={<div className="order-last h-10 w-full md:order-none md:flex-1" />}><HeaderSearch /></Suspense>
+            <Suspense fallback={<div className="order-last h-11 w-full md:order-none md:flex-1" />}><HeaderSearch /></Suspense>
             {data.user && <MessagesBadge userId={data.user.id} />}
-            <Link href="/publicar" className="btn-primary h-10 px-4 text-sm">Vender</Link>
+            <Link href="/publicar" className="btn-primary h-11 px-4 text-sm">Vender</Link>
             {data.user ? (
               <UserMenu userId={data.user.id} name={profile?.display_name ?? data.user.email ?? "Usuario"} avatar={profile?.avatar_url ?? null} admin={!!profile?.is_admin} />
             ) : (
-              <Link href="/ingresar" className="text-sm">Ingresar</Link>
+              <Link href="/ingresar" className="inline-flex h-11 items-center px-1 text-sm">Ingresar</Link>
             )}
           </nav>
         </header>
@@ -52,15 +52,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <p className="mb-2 font-semibold">Servicios populares</p>
               <ul className="space-y-1 text-ink-soft">
                 {[["electricistas","Electricistas"],["plomeria-y-gas","Plomeros"],["aire-acondicionado-y-refrigeracion","Técnicos de aire acondicionado"],["mudanzas-y-fletes","Mudanzas y fletes"],["clases-particulares","Clases particulares"]].map(([s, l]) => (
-                  <li key={s}><a href={`/servicios/${s}/asuncion`} className="hover:underline">{l} en Asunción</a></li>
+                  <li key={s}><a href={`/servicios/${s}/asuncion`} className="inline-block py-1 hover:underline">{l} en Asunción</a></li>
                 ))}
               </ul>
             </div>
             <div>
               <p className="mb-2 font-semibold">Categorías</p>
               <ul className="space-y-1 text-ink-soft">
-                {[["vehiculos","Autos y motos"],["celulares","Celulares"],["muebles","Hogar y muebles"],["electrodomesticos","Electrodomésticos"],["alimentos","Alimentos y bebidas"]].map(([s, l]) => (
-                  <li key={s}><a href={`/productos/${s}`} className="hover:underline">{l} en venta</a></li>
+                {[["moda","Ropa y calzado"],["muebles","Hogar y muebles"],["belleza","Salud y belleza"],["joyas","Joyas y relojes"],["inmuebles","Inmuebles y terrenos"]].map(([s, l]) => (
+                  <li key={s}><a href={`/productos/${s}`} className="inline-block py-1 hover:underline">{l} en venta</a></li>
                 ))}
               </ul>
             </div>
@@ -68,7 +68,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <p className="mb-2 font-semibold">Por departamento</p>
               <ul className="space-y-1 text-ink-soft">
                 {["asuncion","central","alto-parana","itapua","caaguazu"].map((r) => (
-                  <li key={r}><a href={`/servicios/${r}`} className="hover:underline">Servicios en {r === "asuncion" ? "Asunción" : r === "alto-parana" ? "Alto Paraná" : r === "itapua" ? "Itapúa" : r === "caaguazu" ? "Caaguazú" : "Central"}</a></li>
+                  <li key={r}><a href={`/servicios/${r}`} className="inline-block py-1 hover:underline">Servicios en {r === "asuncion" ? "Asunción" : r === "alto-parana" ? "Alto Paraná" : r === "itapua" ? "Itapúa" : r === "caaguazu" ? "Caaguazú" : "Central"}</a></li>
                 ))}
               </ul>
             </div>

@@ -30,9 +30,11 @@
 html { background: var(--color-paper); color: var(--color-ink); }
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; border-radius: 6px; }
+/* Quien pide menos movimiento en su sistema no ve transiciones ni animaciones. */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 
 @utility btn-base { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; border-radius:9999px; padding-inline:1.25rem; height:2.75rem; font-weight:600; font-size:15px; transition:background-color .15s, border-color .15s; &:disabled { opacity:.5; } }
 @utility btn-primary { @apply btn-base bg-lima text-ink hover:bg-lima-deep; }
 @utility btn-ghost { @apply btn-base border border-line bg-card hover:border-ink; }
-@utility field { @apply w-full h-11 rounded-xl border border-line bg-card px-3 text-[15px] outline-none focus:border-ink; }
+@utility field { @apply w-full h-11 rounded-xl border border-line bg-card px-3 text-[16px] outline-none focus:border-ink focus:ring-2 focus:ring-ink/15; }
 @utility label { @apply block text-sm font-medium text-ink-soft mb-1; }

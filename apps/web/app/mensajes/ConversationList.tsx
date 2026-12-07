@@ -63,7 +63,7 @@ export function ConversationList({ groups, me }: { groups: ProductGroup[]; me: s
         <div className="mt-3 flex gap-1 rounded-full bg-paper p-1 text-sm" role="tablist">
           {(["todo", "compro", "vendo"] as const).map((f) => (
             <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}
-              className={`flex-1 rounded-full py-1.5 font-semibold ${filter === f ? "bg-ink text-lima" : "text-ink-soft hover:text-ink"}`}>
+              className={`flex-1 rounded-full py-2.5 font-semibold ${filter === f ? "bg-ink text-lima" : "text-ink-soft hover:text-ink"}`}>
               {f === "todo" ? "Todos" : f === "compro" ? "Comprando" : "Vendiendo"}
             </button>
           ))}
@@ -98,14 +98,14 @@ export function ConversationList({ groups, me }: { groups: ProductGroup[]; me: s
                       <span className={`shrink-0 text-xs ${c.unread ? "font-semibold text-ink" : "text-ink-soft"}`}>{when(c.at)}</span>
                     </span>
                     <span className="flex items-center gap-2">
-                      <span className={`shrink-0 rounded px-1.5 text-[11px] font-semibold ${g.role === "vendo" ? "bg-ink text-lima" : "bg-lima text-ink"}`}>
+                      <span className={`shrink-0 rounded px-1.5 text-xs font-semibold ${g.role === "vendo" ? "bg-ink text-lima" : "bg-lima text-ink"}`}>
                         {g.role === "vendo" ? "Vendés" : "Comprás"}
                       </span>
                       <span className={`min-w-0 flex-1 truncate text-sm ${c.unread ? "text-ink" : "text-ink-soft"}`}>
                         {c.preview}
                       </span>
                       {c.unread > 0 && (
-                        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-lima px-1.5 text-[11px] font-bold text-ink" aria-label={`${c.unread} sin leer`}>
+                        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-lima px-1.5 text-xs font-bold text-ink" aria-label={`${c.unread} sin leer`}>
                           {c.unread}
                         </span>
                       )}

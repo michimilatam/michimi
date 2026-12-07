@@ -42,7 +42,7 @@ export function MessagesBadge({ userId }: { userId: string }) {
       </svg>
       <span className="ml-1.5 hidden sm:inline">Mensajes</span>
       {count > 0 && (
-        <span className="absolute -right-1 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-lima px-1 text-[11px] font-bold text-ink ring-2 ring-ink">
+        <span className="absolute -right-1 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-lima px-1 text-xs font-bold text-ink ring-2 ring-ink">
           {count > 99 ? "99+" : count}
         </span>
       )}

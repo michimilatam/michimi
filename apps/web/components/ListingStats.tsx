@@ -62,7 +62,7 @@ export async function StatsPanel({ listingId, tips }: { listingId: string; tips:
           <div key={k} className="rounded-xl bg-paper p-2">
             <dt className="text-xs text-ink-soft">{k}</dt>
             <dd className="text-xl font-bold tabular-nums">{v}</dd>
-            {sub && <dd className="text-[11px] text-ink-soft">{sub}</dd>}
+            {sub && <dd className="text-xs text-ink-soft">{sub}</dd>}
           </div>
         ))}
       </dl>
@@ -73,7 +73,7 @@ export async function StatsPanel({ listingId, tips }: { listingId: string; tips:
               title={`${new Date(d.day + "T12:00").toLocaleDateString("es-PY", { day: "numeric", month: "short" })}: ${d.views} visitas`} />
           ))}
         </div>
-        <p className="mt-1 flex justify-between text-[11px] text-ink-soft"><span>Hace 14 días</span><span>Hoy</span></p>
+        <p className="mt-1 flex justify-between text-xs text-ink-soft"><span>Hace 14 días</span><span>Hoy</span></p>
       </div>
       {tips.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm">

@@ -138,7 +138,7 @@ export default async function Publicacion({ params, searchParams }: { params: P;
           <h2 className="font-semibold">Ficha</h2>
           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
             {attrs.map(([k, v]) => (<Fragment key={k}><dt className="text-ink-soft">{FIELD_LABEL[k] ?? k.replace("_", " ")}</dt><dd>{v}</dd></Fragment>))}
-            <dt className="text-ink-soft">Fotos</dt><dd>{photos.length} ángulos</dd>
+            <dt className="text-ink-soft">Fotos</dt><dd>{photos.length} {photos.length === 1 ? "foto" : "fotos"}</dd>
             {l.accessories && (<><dt className="text-ink-soft">Incluye</dt><dd>{l.accessories}</dd></>)}
           </dl>
           <p className="mt-3 text-sm"><b>Defectos declarados:</b> {l.defects || "El vendedor no declaró defectos."}</p>

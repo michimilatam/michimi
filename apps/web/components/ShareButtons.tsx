@@ -31,7 +31,7 @@ export function ShareButtons({ path, title, compact = false }: { path: string; t
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
-  const chip = "inline-flex h-9 items-center rounded-full border border-line bg-card px-3 text-sm hover:border-ink";
+  const chip = "inline-flex h-11 items-center rounded-full border border-line bg-card px-3 text-sm hover:border-ink";
   const list = (
     <div className="flex flex-wrap gap-2">
       {links.map((l) => <a key={l.name} href={l.href} onClick={track} target="_blank" rel="noopener noreferrer" className={chip}>{l.name}</a>)}
@@ -41,7 +41,7 @@ export function ShareButtons({ path, title, compact = false }: { path: string; t
   if (compact) {
     return (
       <div className="relative">
-        <button type="button" onClick={native} className="btn-ghost h-9 px-3 text-sm">Compartir</button>
+        <button type="button" onClick={native} className="btn-ghost h-11 px-4 text-sm">Compartir</button>
         {open && <div className="absolute right-0 z-10 mt-2 w-72 rounded-card border border-line bg-card p-3 shadow-lg">{list}</div>}
       </div>
     );

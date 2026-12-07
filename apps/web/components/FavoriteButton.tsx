@@ -21,7 +21,7 @@ export function FavoriteButton({ listingId, initial, loggedIn = true, className 
   }
   return (
     <button type="button" onClick={toggle} aria-pressed={on} aria-label={on ? "Quitar de favoritos" : "Guardar en favoritos"}
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card/90 shadow-sm ring-1 ring-line hover:ring-ink ${className}`}>
+      className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card/90 shadow-sm ring-1 ring-line hover:ring-ink after:absolute after:-inset-1 after:content-[''] ${className}`}>
       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 21s-7.5-4.6-9.5-9.3C1.2 8.4 3.3 5 6.8 5c2 0 3.4 1.1 4.2 2.4h2C13.8 6.1 15.2 5 17.2 5c3.5 0 5.6 3.4 4.3 6.7C19.5 16.4 12 21 12 21z"
           fill={on ? "#e5484d" : "none"} stroke={on ? "#e5484d" : "currentColor"} strokeWidth="1.8" />
