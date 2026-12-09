@@ -13,7 +13,7 @@ import { FavoriteButton } from "@/components/FavoriteButton";
 import { ReportButton } from "@/components/ReportButton";
 import { ViewTracker } from "@/components/ViewTracker";
 import { StatsPanel, statsTips, getStats } from "@/components/ListingStats";
-import { ListingCard, type ListingCardData } from "@/components/ListingCard";
+import { RelatedListings } from "@/components/RelatedListings";
 import { SITE, productUrl, serviceUrl } from "@/lib/seo";
 
 type P = Promise<{ id: string }>;
@@ -58,12 +58,6 @@ export default async function Publicacion({ params, searchParams }: { params: P;
   const svc = l.kind === "servicio";
   const { data: fav } = auth.user ? await supabase.from("favorites").select("listing_id").eq("user_id", auth.user.id).eq("listing_id", l.id).maybeSingle() : { data: null };
   const days = Math.floor((Date.now() - new Date(l.availability_confirmed_at).getTime()) / 86_400_000);
-  // Publicaciones parecidas: enlaces internos que ayudan a Google a descubrir y valorar cada página.
-  const { data: related } = await supabase.from("listings")
-    .select("id,title,price_amount,price_type,currency,condition,city,region,status,seller_id,coverage_regions,subcategory,listing_photos(path,thumb_path,position),seller:profiles!listings_seller_id_fkey(display_name,avatar_url,profession,professional_status)")
-    .eq("category", l.category).eq("status", "activa").is("deleted_at", null).neq("id", l.id)
-    .eq(l.subcategory ? "subcategory" : "category", l.subcategory ?? l.category)
-    .order("created_at", { ascending: false }).limit(8);
   const catLabel = CATEGORIES[l.category as CategorySlug]?.label;
   const subLabel = subcategoryLabel(l.category, l.subcategory);
   const catHref = svc ? serviceUrl() : productUrl(l.category);
@@ -188,17 +182,8 @@ export default async function Publicacion({ params, searchParams }: { params: P;
         </section>}
       </div>
     </article>
-    {!!related?.length && (
-      <section className="mt-10">
-        <h2 className="mb-3 flex items-baseline justify-between text-lg font-semibold">
-          <span>Más {svc ? "servicios" : "publicaciones"} de {subLabel ?? catLabel}</span>
-          <Link href={subHref ?? catHref} className="text-sm font-normal underline">Ver todas</Link>
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {(related as unknown as ListingCardData[]).map((x) => <ListingCard key={x.id} l={x} />)}
-        </div>
-      </section>
-    )}
+    <RelatedListings id={l.id} category={l.category} subcategory={l.subcategory} href={subHref ?? catHref}
+      title={`Más ${svc ? "servicios" : "publicaciones"} de ${subLabel ?? catLabel}`} />
     </>
   );
 }
