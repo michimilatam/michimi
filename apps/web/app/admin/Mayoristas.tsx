@@ -8,7 +8,7 @@ import { NewBrand, NewProduct, NewCommissionRule, CatalogStatus } from "./Mayori
 /** Backoffice B2B: aprobaciones, ubicaciones, catálogo maestro, acuerdos, cobertura y comisiones. */
 export async function Mayoristas() {
   const supabase = await supabaseServer();
-  const [orgs, branches, brands, proposed, dists, terr, ags, cov, rules, orders] = await Promise.all([
+  const [orgs, branches, brands, proposed, dists, terr, ags, cov, rules, orders, late] = await Promise.all([
     supabase.from("b2b_organizations").select("id,kind,legal_name,trade_name,ruc,ruc_dv,ci,ruc_status,phone,email,status,created_at").in("status", ["pendiente"]).order("created_at"),
     supabase.from("b2b_branches").select("id,name,address,city,region,lat,lng,created_at,org:b2b_organizations(trade_name,status)").is("location_verified_at", null).not("lat", "is", null).order("created_at"),
     supabase.from("b2b_brands").select("id,name,status").order("name"),
@@ -19,13 +19,29 @@ export async function Mayoristas() {
     supabase.from("b2b_coverage_requests").select("id,note,created_at,status,branch:b2b_branches(name,city,region),brand:b2b_brands(name)").eq("status", "abierta").order("created_at").limit(100),
     supabase.from("b2b_commission_rules").select("id,pct_bp,fixed_amount,starts_on,ends_on,active,distributor_id").order("created_at", { ascending: false }),
     supabase.from("b2b_orders").select("id,total_amount", { count: "exact" }).gte("placed_at", new Date(Date.now() - 30 * 864e5).toISOString()),
+    supabase.from("b2b_suborders").select("id,order_number,total,respond_by,seller_snapshot,branch_snapshot").eq("status", "SENT_TO_DISTRIBUTOR").lt("respond_by", new Date().toISOString()).order("respond_by").limit(100),
   ]);
+  type Late = { id: string; order_number: number; total: number; respond_by: string; seller_snapshot: { trade_name: string; phone?: string | null }; branch_snapshot: { name: string; retailer?: { trade_name: string } } };
   const distOpts = ((dists.data ?? []) as { id: string; trade_name: string }[]).map((d) => ({ id: d.id, label: d.trade_name }));
   const gmv = (orders.data ?? []).reduce((t, o) => t + o.total_amount, 0);
 
   return (
     <div className="space-y-6">
       <p className="text-sm text-ink-soft">Últimos 30 días: {orders.count ?? 0} pedidos · {gs(gmv)} de valor bruto de pedidos (no es ingreso de Michimi).</p>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-semibold">Pedidos sin respuesta ({late.data?.length ?? 0})</h2>
+        <p className="text-sm text-ink-soft">El distribuidor no aceptó ni rechazó a tiempo. Llamalo: un pedido sin respuesta es un comercio que deja de confiar.</p>
+        <ul className="divide-y divide-line rounded-card border border-line bg-card">
+          {((late.data ?? []) as Late[]).map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+              <span><b>Pedido {s.order_number}</b> · {s.seller_snapshot.trade_name}{s.seller_snapshot.phone ? ` (${s.seller_snapshot.phone})` : ""} → {s.branch_snapshot.retailer?.trade_name ?? s.branch_snapshot.name} · {gs(s.total)} <span className="text-bad">· venció {fmtDate(s.respond_by)}</span></span>
+              <RpcAction fn="b2b_suborder_transition" args={{ p_suborder: s.id, p_to: "CANCELLED" }} reasonArg="p_reason" label="Cancelar" tone="bad" done="Cancelado" />
+            </li>
+          ))}
+          {(late.data ?? []).length === 0 && <li className="p-3 text-sm text-ink-soft">Ningún pedido vencido.</li>}
+        </ul>
+      </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Organizaciones por aprobar ({orgs.data?.length ?? 0})</h2>
