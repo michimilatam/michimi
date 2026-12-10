@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { VerificationActions, ReportActions, ListingModeration } from "./Actions";
 import { Dashboard } from "./Dashboard";
+import { Mayoristas } from "./Mayoristas";
 import { NewStoreInvite, InviteStatus, CopyLink, PrepareCatalog, OutreachBox, ShowcaseButton } from "./Stores";
 
 export const metadata: Metadata = { title: "Administración", robots: { index: false } };
@@ -42,12 +43,14 @@ export default async function Admin({ searchParams }: { searchParams: SP }) {
         {tab("denuncias", "Denuncias", rOpen)}
         {tab("publicaciones", "Publicaciones")}
         {tab("comercios", "Comercios")}
+        {tab("mayoristas", "Mayoristas")}
       </nav>
       {t === "tablero" && <Dashboard dias={[7, 30, 90, 365].includes(Number(sp.d)) ? Number(sp.d) : 30} />}
       {t === "verificaciones" && <Verificaciones />}
       {t === "denuncias" && <Denuncias />}
       {t === "publicaciones" && <Publicaciones q={sp.q} />}
       {t === "comercios" && <Comercios />}
+      {t === "mayoristas" && <Mayoristas />}
     </div>
   );
 }
