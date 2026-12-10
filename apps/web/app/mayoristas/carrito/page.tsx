@@ -4,6 +4,7 @@ import { LINE_PROBLEM_LABEL, PAYMENT_KIND_LABEL, type LineProblem, type PaymentK
 import { supabaseServer } from "@/lib/supabase/server";
 import { gs, myBranches } from "@/lib/b2b";
 import { Checkout, RemoveLine } from "./Checkout";
+import { RpcAction } from "@/components/b2b/RpcAction";
 
 export const metadata: Metadata = { title: "Carrito mayorista", robots: { index: false } };
 
@@ -23,6 +24,8 @@ export default async function Carrito({ searchParams }: { searchParams: Promise<
   const { data, error } = await supabase.rpc("b2b_cart_quote", { p_branch: current.id });
   const q = data as Quote | null;
   const { data: cart } = await supabase.from("b2b_carts").select("id").eq("branch_id", current.id).maybeSingle();
+  const { data: props } = await supabase.rpc("b2b_branch_proposals", { p_branch: current.id });
+  type Prop = { id: string; number: number; distributor: string; note: string | null; created_at: string; items: { product: string; presentation: string; brand: string; qty: number }[] };
 
   return (
     <div className="space-y-4">
@@ -38,6 +41,17 @@ export default async function Carrito({ searchParams }: { searchParams: Promise<
           </form>
         )}
       </header>
+      {((props ?? []) as Prop[]).map((p) => (
+        <section key={p.id} className="rounded-card border-2 border-lima bg-card p-4">
+          <h2 className="font-semibold">Propuesta de {p.distributor}</h2>
+          <p className="text-sm text-ink-soft">Te la armó su vendedor{p.note ? `: “${p.note}”` : "."} Si la pasás al carrito, revisás precios y confirmás como siempre.</p>
+          <ul className="my-2 text-sm">{p.items.map((i, k) => <li key={k}><b>{i.qty}</b> × {i.brand} · {i.product} · {i.presentation}</li>)}</ul>
+          <div className="flex flex-wrap gap-2">
+            <RpcAction fn="b2b_accept_proposal" args={{ p_proposal: p.id }} label="Pasar al carrito" tone="primary" done="En el carrito" />
+            <RpcAction fn="b2b_dismiss_proposal" args={{ p_proposal: p.id }} label="Descartar" done="Descartada" />
+          </div>
+        </section>
+      ))}
       {error && <p className="text-bad">{error.message}</p>}
       {q && q.groups.length === 0 && (
         <p className="rounded-card border border-dashed border-line p-8 text-center text-ink-soft">
