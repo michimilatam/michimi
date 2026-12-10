@@ -1,0 +1,327 @@
+/**
+ * Michimi Mayoristas (B2B): reglas del dominio legibles y testeadas.
+ *
+ * La base (supabase/migrations/20261210*_b2b_*.sql) es la seam autoritativa: aplica
+ * estas mismas reglas con RLS, triggers y RPCs. Acá viven para que la web y la app
+ * muestren lo mismo que la base va a aceptar, y para testearlas sin base.
+ *
+ *   carrito único ─▶ cotización (agrupada por distribuidor) ─▶ checkout
+ *        └─▶ 1 orden + 1 subpedido por distribuidor (cada uno con su vendedor legal,
+ *            precio congelado, entrega, pago y factura propios)
+ */
+
+export type OrgKind = "operador" | "fabricante" | "distribuidor" | "minorista";
+export type OrgStatus = "pendiente" | "aprobada" | "suspendida" | "rechazada";
+
+export const ORG_KIND_LABEL: Record<OrgKind, string> = {
+  operador: "Operador",
+  fabricante: "Marca / fabricante",
+  distribuidor: "Distribuidor",
+  minorista: "Comercio",
+};
+
+export const ORG_STATUS_LABEL: Record<OrgStatus, string> = {
+  pendiente: "En revisión",
+  aprobada: "Aprobada",
+  suspendida: "Suspendida",
+  rechazada: "Rechazada",
+};
+
+export const RETAIL_TYPES = ["Despensa", "Autoservicio", "Minimercado", "Copetín", "Kiosco", "Almacén", "Bodega", "Otro"] as const;
+
+// ---------- RUC (Paraguay) ---------------------------------------------
+/** Dígito verificador módulo 11 (el mismo que b2b_ruc_dv en la base). */
+export function rucCheckDigit(ruc: string): number | null {
+  if (!/^\d+$/.test(ruc)) return null;
+  let total = 0;
+  let k = 2;
+  for (let i = ruc.length - 1; i >= 0; i--) {
+    total += Number(ruc[i]) * k;
+    k = k === 11 ? 2 : k + 1;
+  }
+  const r = total % 11;
+  return r > 1 ? 11 - r : 0;
+}
+
+/** "80012345-6" o "80012345 6" → { ruc, dv } si el dígito corresponde. */
+export function parseRuc(input: string): { ruc: string; dv: number } | null {
+  const m = input.replace(/\./g, "").trim().match(/^(\d{3,9})[-\s]?(\d)$/);
+  if (!m) return null;
+  const ruc = m[1]!;
+  const dv = Number(m[2]);
+  return rucCheckDigit(ruc) === dv ? { ruc, dv } : null;
+}
+
+// ---------- Subpedidos ---------------------------------------------------
+export type SuborderStatus =
+  | "CREATED" | "SENT_TO_DISTRIBUTOR" | "ACCEPTED" | "PREPARING" | "READY_FOR_DISPATCH" | "DISPATCHED" | "IN_DELIVERY" | "DELIVERED"
+  | "REJECTED" | "CANCELLED" | "PARTIALLY_ACCEPTED" | "PARTIALLY_DELIVERED" | "DELIVERY_FAILED" | "RETURN_REQUESTED" | "RETURNED";
+
+export type OrderStatus =
+  | "DRAFT" | "VALIDATING" | "AWAITING_CONFIRMATION" | "CONFIRMED" | "PROCESSING" | "PARTIALLY_COMPLETED" | "COMPLETED"
+  | "CANCELLED" | "PARTIALLY_CANCELLED" | "REQUIRES_ATTENTION" | "FAILED";
+
+export const SUBORDER_LABEL: Record<SuborderStatus, string> = {
+  CREATED: "Creado",
+  SENT_TO_DISTRIBUTOR: "Enviado al distribuidor",
+  ACCEPTED: "Aceptado",
+  PREPARING: "En preparación",
+  READY_FOR_DISPATCH: "Listo para despacho",
+  DISPATCHED: "Despachado",
+  IN_DELIVERY: "En reparto",
+  DELIVERED: "Entregado",
+  REJECTED: "Rechazado",
+  CANCELLED: "Cancelado",
+  PARTIALLY_ACCEPTED: "Aceptado en parte",
+  PARTIALLY_DELIVERED: "Entregado en parte",
+  DELIVERY_FAILED: "Entrega fallida",
+  RETURN_REQUESTED: "Devolución pedida",
+  RETURNED: "Devuelto",
+};
+
+export const ORDER_LABEL: Record<OrderStatus, string> = {
+  DRAFT: "Borrador",
+  VALIDATING: "Validando",
+  AWAITING_CONFIRMATION: "Esperando confirmación",
+  CONFIRMED: "Confirmado",
+  PROCESSING: "En curso",
+  PARTIALLY_COMPLETED: "Resuelto en parte",
+  COMPLETED: "Completado",
+  CANCELLED: "Cancelado",
+  PARTIALLY_CANCELLED: "Cerrado con cancelaciones",
+  REQUIRES_ATTENTION: "Requiere atención",
+  FAILED: "Falló",
+};
+
+export type Side = "distribuidor" | "minorista" | "operador" | "sistema";
+export interface Transition { from: SuborderStatus; to: SuborderStatus; side: Side; needsReason: boolean }
+
+/** Copia exacta de b2b_suborder_transitions. Un test compara ambas. */
+export const SUBORDER_TRANSITIONS: readonly Transition[] = [
+  ["CREATED", "SENT_TO_DISTRIBUTOR", "sistema", false],
+  ["SENT_TO_DISTRIBUTOR", "ACCEPTED", "distribuidor", false],
+  ["SENT_TO_DISTRIBUTOR", "REJECTED", "distribuidor", true],
+  ["SENT_TO_DISTRIBUTOR", "CANCELLED", "minorista", true],
+  ["SENT_TO_DISTRIBUTOR", "CANCELLED", "operador", true],
+  ["ACCEPTED", "PREPARING", "distribuidor", false],
+  ["ACCEPTED", "CANCELLED", "distribuidor", true],
+  ["ACCEPTED", "CANCELLED", "operador", true],
+  ["PREPARING", "READY_FOR_DISPATCH", "distribuidor", false],
+  ["PREPARING", "CANCELLED", "distribuidor", true],
+  ["READY_FOR_DISPATCH", "DISPATCHED", "distribuidor", false],
+  ["DISPATCHED", "IN_DELIVERY", "distribuidor", false],
+  ["DISPATCHED", "DELIVERED", "distribuidor", false],
+  ["DISPATCHED", "DELIVERED", "minorista", false],
+  ["IN_DELIVERY", "DELIVERED", "distribuidor", false],
+  ["IN_DELIVERY", "DELIVERED", "minorista", false],
+  ["DISPATCHED", "PARTIALLY_DELIVERED", "distribuidor", true],
+  ["IN_DELIVERY", "PARTIALLY_DELIVERED", "distribuidor", true],
+  ["DISPATCHED", "DELIVERY_FAILED", "distribuidor", true],
+  ["IN_DELIVERY", "DELIVERY_FAILED", "distribuidor", true],
+  ["DELIVERY_FAILED", "DISPATCHED", "distribuidor", false],
+  ["DELIVERY_FAILED", "CANCELLED", "distribuidor", true],
+  ["DELIVERY_FAILED", "CANCELLED", "operador", true],
+  ["DELIVERED", "RETURN_REQUESTED", "minorista", true],
+  ["PARTIALLY_DELIVERED", "RETURN_REQUESTED", "minorista", true],
+  ["RETURN_REQUESTED", "RETURNED", "distribuidor", false],
+  ["RETURN_REQUESTED", "DELIVERED", "distribuidor", true],
+].map(([from, to, side, needsReason]) => ({ from, to, side, needsReason }) as Transition);
+
+/** Pasos que un lado puede dar desde un estado (para armar los botones). */
+export function nextSteps(from: SuborderStatus, side: Side): Transition[] {
+  return SUBORDER_TRANSITIONS.filter((t) => t.from === from && t.side === side);
+}
+
+const DEAD: SuborderStatus[] = ["REJECTED", "CANCELLED"];
+const RESOLVED: SuborderStatus[] = ["REJECTED", "CANCELLED", "DELIVERED", "PARTIALLY_DELIVERED", "RETURNED"];
+const ATTENTION: SuborderStatus[] = ["DELIVERY_FAILED", "RETURN_REQUESTED"];
+
+/** Estado de la orden a partir de sus subpedidos (igual que b2b_order_rollup). */
+export function orderStatusFrom(subs: SuborderStatus[]): OrderStatus {
+  const n = subs.length;
+  const dead = subs.filter((s) => DEAD.includes(s)).length;
+  const done = subs.filter((s) => RESOLVED.includes(s)).length;
+  if (n > 0 && dead === n) return "CANCELLED";
+  if (n > 0 && done === n) return dead > 0 ? "PARTIALLY_CANCELLED" : "COMPLETED";
+  if (subs.some((s) => ATTENTION.includes(s))) return "REQUIRES_ATTENTION";
+  if (done > 0) return "PARTIALLY_COMPLETED";
+  if (subs.some((s) => s !== "CREATED" && s !== "SENT_TO_DISTRIBUTOR")) return "PROCESSING";
+  return "CONFIRMED";
+}
+
+// ---------- Motor de precios privados (§8) ------------------------------
+export type PriceScope = "sucursal" | "cliente" | "grupo" | "segmento" | "todos";
+export type PriceKind = "precio_fijo" | "descuento_pct" | "descuento_monto";
+
+export interface PriceRule {
+  id: string;
+  scope: PriceScope;
+  kind: PriceKind;
+  /** ₲ para precio fijo y descuento en monto; puntos básicos para % (1000 = 10 %). */
+  value: number;
+  minQty: number;
+  offerId?: string | null;
+  category?: string | null;
+  branchId?: string | null;
+  retailerId?: string | null;
+  groupId?: string | null;
+  segment?: string | null;
+  startsAt?: Date;
+  endsAt?: Date | null;
+  active?: boolean;
+}
+
+export interface PriceContext {
+  offerId: string;
+  category: string;
+  basePrice: number;
+  priceVisibility: "todos" | "solo_clientes";
+  branchId: string;
+  retailerId: string;
+  customer?: { segment?: string | null; groupId?: string | null; blocked?: boolean } | null;
+  qty: number;
+  now?: Date;
+}
+
+export interface ResolvedPrice { unitPrice: number; ruleId: string | null; scope: PriceScope | "base" }
+
+export const PRICE_PRECEDENCE: Record<PriceScope, number> = { sucursal: 1, cliente: 2, grupo: 3, segmento: 4, todos: 5 };
+
+export const PRICE_SCOPE_LABEL: Record<PriceScope | "base", string> = {
+  sucursal: "Precio de tu sucursal",
+  cliente: "Precio especial para tu comercio",
+  grupo: "Precio de tu grupo",
+  segmento: "Precio de tu segmento",
+  todos: "Promoción",
+  base: "Precio de lista",
+};
+
+/** Precio que la regla deja para el precio base dado (redondeo al guaraní más cercano). */
+export function applyRule(base: number, rule: Pick<PriceRule, "kind" | "value">): number {
+  if (rule.kind === "precio_fijo") return rule.value;
+  if (rule.kind === "descuento_pct") return base - Math.floor((base * rule.value + 5000) / 10000);
+  return base - rule.value;
+}
+
+/**
+ * Precedencia: sucursal > cliente > grupo > segmento > promoción general > precio base.
+ * Empate: gana la más específica (oferta > categoría > todas) y después la más barata.
+ * null = el comercio no tiene precio autorizado y no puede comprar.
+ */
+export function resolvePrice(ctx: PriceContext, rules: PriceRule[]): ResolvedPrice | null {
+  if (ctx.customer?.blocked) return null;
+  const now = ctx.now ?? new Date();
+  const candidates = rules
+    .filter((r) => r.active !== false)
+    .filter((r) => (!r.startsAt || now >= r.startsAt) && (!r.endsAt || now < r.endsAt))
+    .filter((r) => ctx.qty >= r.minQty)
+    .filter((r) => (r.offerId ? r.offerId === ctx.offerId : !r.category || r.category === ctx.category))
+    .filter((r) => {
+      switch (r.scope) {
+        case "sucursal": return r.branchId === ctx.branchId;
+        case "cliente": return r.retailerId === ctx.retailerId;
+        case "grupo": return !!ctx.customer?.groupId && r.groupId === ctx.customer.groupId;
+        case "segmento": return !!ctx.customer?.segment && r.segment === ctx.customer.segment;
+        default: return true;
+      }
+    })
+    .map((r) => ({ r, price: applyRule(ctx.basePrice, r), spec: r.offerId ? 1 : r.category ? 2 : 3 }))
+    .filter((c) => c.price > 0)
+    .sort((a, b) => PRICE_PRECEDENCE[a.r.scope] - PRICE_PRECEDENCE[b.r.scope] || a.spec - b.spec || a.price - b.price);
+  const best = candidates[0];
+  if (best) return { unitPrice: best.price, ruleId: best.r.id, scope: best.r.scope };
+  if (ctx.priceVisibility === "solo_clientes" && !ctx.customer) return null;
+  return { unitPrice: ctx.basePrice, ruleId: null, scope: "base" };
+}
+
+// ---------- Carrito y división por distribuidor -------------------------
+export type LineProblem = "SIN_COBERTURA" | "NO_DISPONIBLE" | "SIN_STOCK" | "SIN_PRECIO" | "MINIMO" | "MULTIPLO";
+
+export const LINE_PROBLEM_LABEL: Record<LineProblem, string> = {
+  SIN_COBERTURA: "No hay cobertura para tu sucursal",
+  NO_DISPONIBLE: "Ya no está disponible",
+  SIN_STOCK: "Sin stock suficiente",
+  SIN_PRECIO: "No tenés precio habilitado: pedilo al distribuidor",
+  MINIMO: "No llega al mínimo",
+  MULTIPLO: "La cantidad no respeta el múltiplo",
+};
+
+/** Problemas de cantidad: mínimo y múltiplo (ORD-003). */
+export function qtyProblems(qty: number, minQty: number, multiple: number): LineProblem[] {
+  const p: LineProblem[] = [];
+  if (qty < minQty) p.push("MINIMO");
+  if (qty % multiple !== 0) p.push("MULTIPLO");
+  return p;
+}
+
+/** La cantidad válida más cercana hacia arriba. */
+export function roundQty(qty: number, minQty: number, multiple: number): number {
+  const q = Math.max(qty, minQty, 1);
+  return Math.ceil(q / multiple) * multiple;
+}
+
+export interface CartLine { offerId: string; distributorId: string; qty: number; unitPrice: number }
+export interface DistributorTerms { minOrderAmount: number; deliveryFee: number; freeDeliveryFrom?: number | null }
+export interface SuborderDraft { distributorId: string; lines: CartLine[]; subtotal: number; deliveryFee: number; total: number; minOk: boolean }
+
+/** Agrupa el carrito en un subpedido por distribuidor con su envío y pedido mínimo (ORD-006). */
+export function splitByDistributor(lines: CartLine[], terms: Record<string, DistributorTerms | undefined>): SuborderDraft[] {
+  const groups = new Map<string, CartLine[]>();
+  for (const l of lines) groups.set(l.distributorId, [...(groups.get(l.distributorId) ?? []), l]);
+  return [...groups.entries()].map(([distributorId, ls]) => {
+    const t = terms[distributorId] ?? { minOrderAmount: 0, deliveryFee: 0 };
+    const subtotal = ls.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+    const deliveryFee = t.freeDeliveryFrom != null && subtotal >= t.freeDeliveryFrom ? 0 : t.deliveryFee;
+    return { distributorId, lines: ls, subtotal, deliveryFee, total: subtotal + deliveryFee, minOk: subtotal >= t.minOrderAmount };
+  });
+}
+
+// ---------- Comisiones (§10.5) -------------------------------------------
+/** Comisión del marketplace: porcentaje (puntos básicos) + fijo, redondeada al guaraní. */
+export function commission(base: number, pctBp: number, fixed = 0): number {
+  return Math.floor((base * pctBp + 5000) / 10000) + fixed;
+}
+
+// ---------- Pagos ---------------------------------------------------------
+export type PaymentKind = "transferencia" | "qr" | "efectivo_contra_entrega" | "pos" | "enlace_pago" | "credito";
+export type PaymentStatus = "DECLARED" | "PROOF_RECEIVED" | "VERIFIED" | "REJECTED" | "REFUNDED";
+
+export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = {
+  transferencia: "Transferencia",
+  qr: "QR",
+  efectivo_contra_entrega: "Efectivo contra entrega",
+  pos: "POS del distribuidor",
+  enlace_pago: "Enlace de pago",
+  credito: "Crédito del distribuidor",
+};
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  DECLARED: "Declarado (sin verificar)",
+  PROOF_RECEIVED: "Comprobante recibido (sin verificar)",
+  VERIFIED: "Verificado por el distribuidor",
+  REJECTED: "Rechazado",
+  REFUNDED: "Reintegrado",
+};
+
+/** Errores de las RPC (prefijo antes de ":") → texto para el usuario. */
+export const B2B_ERRORS: Record<string, string> = {
+  NO_PERMITIDO: "No tenés permiso para hacer esto.",
+  SIN_SESION: "Ingresá a tu cuenta para continuar.",
+  RUC_DV: "El dígito verificador no corresponde a ese RUC.",
+  RUC_FORMATO: "Escribí el RUC sin puntos y el dígito verificador aparte.",
+  RUC_DUPLICADO: "Ese RUC ya está registrado.",
+  SUCURSAL_NO_LISTA: "La sucursal necesita la ubicación validada y el comercio aprobado para comprar.",
+  CARRITO_VACIO: "El carrito está vacío.",
+  CARRITO_CON_PROBLEMAS: "Hay productos con problemas en el carrito.",
+  PRECIO_CAMBIO: "Cambiaron precios o condiciones. Revisá el resumen y confirmá de nuevo.",
+  TRANSICION_INVALIDA: "Ese cambio de estado no está permitido.",
+  MOTIVO_REQUERIDO: "Escribí el motivo.",
+  EXCLUSIVIDAD: "Ya hay un distribuidor exclusivo para esa marca en ese territorio.",
+  SIN_CUENTA: "Esa persona tiene que crear su cuenta en Michimi primero.",
+};
+
+export function b2bErrorMessage(raw: string | undefined | null): string {
+  if (!raw) return "Algo salió mal. Probá de nuevo.";
+  const code = Object.keys(B2B_ERRORS).find((k) => raw.includes(k));
+  return code ? B2B_ERRORS[code]! : raw.split(":").slice(1).join(":").trim() || raw;
+}

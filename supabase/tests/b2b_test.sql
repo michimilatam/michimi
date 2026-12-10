@@ -1,0 +1,292 @@
+-- =====================================================================
+-- Tests de Michimi Mayoristas (B2B). Corre con tools/db-test.sh.
+-- Todos los datos son FICTICIOS (empresas, marcas, RUC y precios inventados para el test).
+-- Cubre los casos críticos QA-001 a QA-016 de la especificación (§23.1).
+-- =====================================================================
+\set ON_ERROR_STOP 1
+create schema test;
+grant usage on schema test to anon, authenticated;
+create function test.ok(cond boolean, msg text) returns void language plpgsql as $$
+begin if cond is not true then raise exception 'FALLA: %', msg; end if; end $$;
+create function test.throws(stmt text, pattern text, msg text) returns void language plpgsql as $$
+begin
+  begin execute stmt; exception when others then
+    if sqlerrm ilike '%' || pattern || '%' then return; end if;
+    raise exception 'FALLA: % (error inesperado: %)', msg, sqlerrm;
+  end;
+  raise exception 'FALLA: % (no dio error)', msg;
+end $$;
+grant execute on all functions in schema test to anon, authenticated;
+
+-- ---------- Usuarios ficticios --------------------------------------
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000a0','operador@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000d1','dist.a@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000d2','dist.b@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000d3','dist.c@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000f1','marca@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000c1','despensa.a@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000c2','despensa.b@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000c3','comprador.a1@ficticio.test');
+update profiles set is_admin = true where id = '00000000-0000-0000-0000-0000000000a0';
+
+-- RUC ficticios con su dígito verificador correcto
+select b2b_ruc_dv('80000001') dv1, b2b_ruc_dv('80000002') dv2, b2b_ruc_dv('80000003') dv3, b2b_ruc_dv('80000004') dv4,
+       b2b_ruc_dv('1234567') dv5, b2b_ruc_dv('2345678') dv6 \gset
+
+-- ---------- QA-001 / QA-002: alta con RUC ------------------------------
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.throws($$select b2b_register_org('minorista','Despensa A S.A.','Despensa A','1234567',$$ || ((:dv5 + 1) % 10) || $$::smallint,'0981000000','a@x.test','despensa')$$,
+  'RUC_DV', 'QA-002 RUC con dígito verificador inválido se rechaza');
+select test.throws($$select b2b_register_org('minorista','Despensa A S.A.','Despensa A','12.345','1','0981','a@x.test')$$, 'RUC_FORMATO', 'QA-002 RUC mal escrito');
+select b2b_register_org('minorista','Despensa A S.A. (ficticia)','Despensa A','1234567',:dv5::smallint,'0981000001','a@ficticio.test','despensa') as org_ra \gset
+select test.ok((select ruc_status = 'sin_verificar' and status = 'pendiente' from b2b_organizations where id = :'org_ra'), 'QA-001 el comercio queda pendiente de revisión');
+select test.throws($$select b2b_register_org('minorista','Otra','Otra','1234567',$$ || :dv5 || $$::smallint,'0981','o@x.test')$$, 'RUC_DUPLICADO', 'RUC duplicado');
+update b2b_organizations set status = 'aprobada', trade_name = 'Despensa A' where id = :'org_ra';
+select test.ok((select status = 'pendiente' from b2b_organizations where id = :'org_ra'), 'el comercio no se aprueba solo');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+select b2b_register_org('minorista','Despensa B S.R.L. (ficticia)','Despensa B','2345678',:dv6::smallint,'0981000002','b@ficticio.test','copetin') as org_rb \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select b2b_register_org('distribuidor','Distribuidora A S.A. (ficticia)','Distri A','80000001',:dv1::smallint,'021000001','da@ficticio.test') as org_da \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select b2b_register_org('distribuidor','Distribuidora B S.A. (ficticia)','Distri B','80000002',:dv2::smallint,'021000002','db@ficticio.test') as org_db \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select b2b_register_org('distribuidor','Distribuidora C S.A. (ficticia)','Distri C','80000003',:dv3::smallint,'021000003','dc@ficticio.test') as org_dc \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
+select b2b_register_org('fabricante','Fábrica Ficticia S.A.','Fábrica Ficticia','80000004',:dv4::smallint,'021000004','f@ficticio.test') as org_mk \gset
+
+-- Un no operador no puede aprobar
+select test.throws($$select b2b_set_org_status('$$ || :'org_ra' || $$','aprobada')$$, 'NO_PERMITIDO', 'solo el operador aprueba');
+
+-- ---------- Operador aprueba y arma catálogo -------------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a0';
+select b2b_set_org_status(id, 'aprobada', null, 'verificado') from b2b_organizations;
+insert into b2b_brands (id, manufacturer_id, name, slug, status) values
+  ('00000000-0000-0000-0000-00000000b001', :'org_mk', 'Marca Ficticia Uno', 'marca-ficticia-uno', 'activo'),
+  ('00000000-0000-0000-0000-00000000b002', null, 'Marca Ficticia Dos', 'marca-ficticia-dos', 'activo'),
+  ('00000000-0000-0000-0000-00000000b003', null, 'Marca Ficticia Tres', 'marca-ficticia-tres', 'activo');
+insert into b2b_products (id, brand_id, name, category, status) values
+  ('00000000-0000-0000-0000-00000000e001','00000000-0000-0000-0000-00000000b001','Gaseosa ficticia cola','bebidas','activo'),
+  ('00000000-0000-0000-0000-00000000e002','00000000-0000-0000-0000-00000000b002','Yerba ficticia','almacen','activo'),
+  ('00000000-0000-0000-0000-00000000e003','00000000-0000-0000-0000-00000000b003','Galletita ficticia','golosinas','activo');
+insert into b2b_variants (id, product_id, master_sku, presentation, unit, units_per_pack, tax_rate, status) values
+  ('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-00000000e001','FIC-COLA-2L-6','Pack 6 x 2 L','pack',6,10,'activo'),
+  ('00000000-0000-0000-0000-00000000a002','00000000-0000-0000-0000-00000000e002','FIC-YERBA-500','Paquete 500 g','unidad',1,5,'activo'),
+  ('00000000-0000-0000-0000-00000000a003','00000000-0000-0000-0000-00000000e003','FIC-GALL-100','Paquete 100 g','unidad',1,10,'activo');
+select id as t_py from b2b_territories where code = 'PY' \gset
+select id as t_central from b2b_territories where code = 'PY-11' \gset
+select id as t_itapua from b2b_territories where code = 'PY-7' \gset
+
+-- ---------- QA-007: exclusividad ------------------------------------
+select b2b_save_agreement(null,'00000000-0000-0000-0000-00000000b001',:'org_da',:'t_py','2026-01-01',null,'activo') as ag_a \gset
+select b2b_save_agreement(null,'00000000-0000-0000-0000-00000000b002',:'org_db',:'t_central','2026-01-01',null,'activo') as ag_b \gset
+select b2b_save_agreement(null,'00000000-0000-0000-0000-00000000b003',:'org_dc',:'t_py','2026-01-01',null,'activo') as ag_c \gset
+select test.throws($$select b2b_save_agreement(null,'00000000-0000-0000-0000-00000000b002','$$ || :'org_dc' || $$','$$ || :'t_central' || $$','2026-06-01',null,'activo')$$,
+  'EXCLUSIVIDAD', 'QA-007 dos primarios en el mismo territorio');
+select test.throws($$select b2b_save_agreement(null,'00000000-0000-0000-0000-00000000b001','$$ || :'org_db' || $$','$$ || :'t_central' || $$','2026-06-01','2027-01-01','activo')$$,
+  'EXCLUSIVIDAD', 'QA-007 un acuerdo departamental choca con uno nacional');
+-- Período que no se superpone: permitido (marca 2 en Central desde 2030 para otro distribuidor si el actual vence antes)
+select test.throws($$select b2b_save_agreement(null,'00000000-0000-0000-0000-00000000b002','$$ || :'org_dc' || $$','$$ || :'t_central' || $$','2026-06-01',null,'activo',true,'Zona de frontera')$$,
+  'EXCEPCION_SIN_APROBAR', 'QA-007 una excepción necesita aprobación');
+select b2b_save_agreement(null,'00000000-0000-0000-0000-00000000b002',:'org_dc',:'t_central','2026-06-01',null,'borrador',true,'Cobertura complementaria (ficticia)') as ag_exc \gset
+select b2b_approve_exception(:'ag_exc');
+select b2b_save_agreement(:'ag_exc','00000000-0000-0000-0000-00000000b002',:'org_dc',:'t_central','2026-06-01',null,'activo',true,'Cobertura complementaria (ficticia)');
+select test.ok((select count(*) = 2 from b2b_agreements where brand_id = '00000000-0000-0000-0000-00000000b002' and status = 'activo'), 'QA-007 excepción aprobada convive con el primario');
+-- La volvemos a borrador para que el resto del test tenga un solo distribuidor por marca.
+select b2b_save_agreement(:'ag_exc','00000000-0000-0000-0000-00000000b002',:'org_dc',:'t_central','2026-06-01',null,'rescindido',true,'Cobertura complementaria (ficticia)');
+-- Comisión general 2 % (ficticia)
+insert into b2b_commission_rules (pct_bp, starts_on) values (200, '2026-01-01');
+
+-- La marca (fabricante) ve sus acuerdos; el distribuidor B no ve los del A.
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
+select test.ok((select count(*) = 1 from b2b_agreements), 'la marca ve solo los acuerdos de su marca');
+
+-- ---------- Ofertas y precios del distribuidor ------------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+insert into b2b_offers (id, distributor_id, variant_id, base_price, status, distributor_sku) values
+  ('00000000-0000-0000-0000-0000000000f1', :'org_da', '00000000-0000-0000-0000-00000000a001', 120000, 'publicada', 'DA-001');
+insert into b2b_price_rules (distributor_id, scope, retailer_id, offer_id, kind, value, label)
+  values (:'org_da', 'cliente', :'org_ra', '00000000-0000-0000-0000-0000000000f1', 'precio_fijo', 110000, 'Precio especial ficticio');
+insert into b2b_payment_methods (distributor_id, kind, instructions) values (:'org_da', 'transferencia', 'Cuenta ficticia');
+insert into b2b_distributor_settings (distributor_id, min_order_amount, delivery_fee, free_delivery_from) values (:'org_da', 100000, 15000, 500000);
+select test.throws($$insert into b2b_offers (distributor_id, variant_id, base_price) values ('$$ || :'org_db' || $$','00000000-0000-0000-0000-00000000a002',1)$$,
+  'row-level security', 'un distribuidor no carga ofertas a nombre de otro');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+insert into b2b_offers (id, distributor_id, variant_id, base_price, status) values
+  ('00000000-0000-0000-0000-0000000000f2', :'org_db', '00000000-0000-0000-0000-00000000a002', 50000, 'publicada');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+insert into b2b_offers (id, distributor_id, variant_id, base_price, status, min_qty, multiple, stock_qty) values
+  ('00000000-0000-0000-0000-0000000000f3', :'org_dc', '00000000-0000-0000-0000-00000000a003', 10000, 'publicada', 6, 6, 100);
+-- Descuento por volumen: 10 % desde 24 unidades, para todos los clientes
+insert into b2b_price_rules (distributor_id, scope, offer_id, kind, value, min_qty) values (:'org_dc', 'todos', '00000000-0000-0000-0000-0000000000f3', 'descuento_pct', 1000, 24);
+
+-- ---------- Sucursales -------------------------------------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+insert into b2b_branches (id, org_id, name, address, region, city, location) values
+  ('00000000-0000-0000-0000-0000000000a1', :'org_ra', 'Casa central', 'Calle ficticia 123', 'Central', 'Luque', 'SRID=4326;POINT(-57.49 -25.27)'),
+  ('00000000-0000-0000-0000-0000000000a2', :'org_ra', 'Sucursal 2', 'Calle ficticia 456', 'Central', 'Luque', 'SRID=4326;POINT(-57.48 -25.26)');
+select test.ok((select location_verified_at is null from b2b_branches where id = '00000000-0000-0000-0000-0000000000a1'), 'el comercio no puede autovalidar la ubicación');
+select test.ok((select count(*) = 0 from b2b_catalog('00000000-0000-0000-0000-0000000000a1')), 'QA-003 sin ubicación validada no hay catálogo');
+insert into b2b_carts (id, branch_id) values ('00000000-0000-0000-0000-0000000000ca', '00000000-0000-0000-0000-0000000000a1');
+insert into b2b_cart_items values ('00000000-0000-0000-0000-0000000000ca','00000000-0000-0000-0000-0000000000f1', 2);
+select test.throws($$select b2b_checkout('00000000-0000-0000-0000-0000000000a1','x','k-0')$$, 'SUCURSAL_NO_LISTA', 'QA-003 sin GPS validado no se confirma la compra');
+select b2b_add_member(:'org_ra', 'comprador.a1@ficticio.test', 'buyer', '00000000-0000-0000-0000-0000000000a1');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+insert into b2b_branches (id, org_id, name, address, region, city, location) values
+  ('00000000-0000-0000-0000-0000000000b1', :'org_rb', 'Copetín B', 'Ruta ficticia km 5', 'Itapúa', 'Encarnación', 'SRID=4326;POINT(-55.86 -27.33)');
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a0';
+select b2b_verify_branch_location(id) from b2b_branches;
+select test.ok((select territory_id = :'t_central' from b2b_branches where id = '00000000-0000-0000-0000-0000000000a1'), 'la sucursal queda en Central');
+
+-- ---------- QA-004 / QA-005 / QA-006: cobertura y precios privados -----
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.ok((select unit_price = 110000 from b2b_catalog('00000000-0000-0000-0000-0000000000a1') where offer_id = '00000000-0000-0000-0000-0000000000f1'), 'QA-005 el comercio A ve su precio privado');
+select test.ok((select count(*) = 3 from b2b_catalog('00000000-0000-0000-0000-0000000000a1')), 'Central ve las tres marcas');
+select test.ok((select count(*) = 0 from b2b_offers), 'QA-006 el comercio no lee ofertas ni precio base');
+select test.ok((select count(*) = 0 from b2b_price_rules), 'QA-006 el comercio no lee reglas de precio');
+select test.throws($$select * from b2b_catalog('00000000-0000-0000-0000-0000000000b1')$$, 'NO_PERMITIDO', 'QA-006 no puede consultar el catálogo de otro comercio');
+select test.throws($$select b2b_resolve_price('00000000-0000-0000-0000-0000000000b1','00000000-0000-0000-0000-0000000000f1')$$, 'permission denied', 'QA-006 el motor de precios no se llama directo');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
+select test.ok((select unit_price = 120000 from b2b_catalog('00000000-0000-0000-0000-0000000000b1') where offer_id = '00000000-0000-0000-0000-0000000000f1'), 'QA-005 el comercio B ve el precio base');
+select test.ok((select count(*) = 0 from b2b_catalog('00000000-0000-0000-0000-0000000000b1') where brand_name = 'Marca Ficticia Dos'), 'QA-004 Itapúa no ve la marca sin cobertura');
+select test.ok((select not covered from b2b_coverage('00000000-0000-0000-0000-0000000000b1') where brand_name = 'Marca Ficticia Dos'), 'QA-004 la marca figura sin cobertura');
+insert into b2b_carts (id, branch_id) values ('00000000-0000-0000-0000-0000000000cb', '00000000-0000-0000-0000-0000000000b1');
+insert into b2b_cart_items values ('00000000-0000-0000-0000-0000000000cb','00000000-0000-0000-0000-0000000000f2', 1);
+select test.ok((select b2b_cart_quote('00000000-0000-0000-0000-0000000000b1')->'groups'->0->'lines'->0->'problems' ? 'SIN_COBERTURA'), 'QA-004 el carrito marca SIN_COBERTURA');
+select b2b_cart_quote('00000000-0000-0000-0000-0000000000b1')->>'hash' as hb \gset
+select test.throws($$select b2b_checkout('00000000-0000-0000-0000-0000000000b1','$$ || :'hb' || $$','k-b')$$, 'CARRITO_CON_PROBLEMAS', 'QA-004 fuera de cobertura no puede comprar');
+insert into b2b_coverage_requests (branch_id, brand_id, note) values ('00000000-0000-0000-0000-0000000000b1','00000000-0000-0000-0000-00000000b002','Queremos esta marca');
+
+-- ---------- QA-012: miembro limitado a una sucursal --------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c3';
+select test.ok((select count(*) = 1 from b2b_branches), 'QA-012 el comprador de la sucursal 1 no ve la sucursal 2');
+select test.throws($$select * from b2b_catalog('00000000-0000-0000-0000-0000000000a2')$$, 'NO_PERMITIDO', 'QA-012 ni su catálogo');
+
+-- ---------- QA-008 / QA-015: carrito con tres distribuidores ------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+insert into b2b_cart_items values ('00000000-0000-0000-0000-0000000000ca','00000000-0000-0000-0000-0000000000f2', 3);
+insert into b2b_cart_items values ('00000000-0000-0000-0000-0000000000ca','00000000-0000-0000-0000-0000000000f3', 7);
+select test.ok((select b2b_cart_quote('00000000-0000-0000-0000-0000000000a1')->>'ok' = 'false'), '7 no es múltiplo de 6');
+update b2b_cart_items set qty = 24 where offer_id = '00000000-0000-0000-0000-0000000000f3';
+select b2b_cart_quote('00000000-0000-0000-0000-0000000000a1') as quote \gset
+select test.ok((:'quote'::jsonb->>'ok')::boolean, 'cotización válida');
+select test.ok((select (g->>'subtotal')::bigint = 216000 from jsonb_array_elements(:'quote'::jsonb->'groups') g where g->>'trade_name' = 'Distri C'), 'descuento por volumen 10 % (24 × 9.000)');
+select test.ok((select (g->>'delivery_fee')::bigint = 15000 from jsonb_array_elements(:'quote'::jsonb->'groups') g where g->>'trade_name' = 'Distri A'), 'costo de envío del distribuidor A');
+select test.throws($$select b2b_checkout('00000000-0000-0000-0000-0000000000a1','hash-viejo','k-1')$$, 'PRECIO_CAMBIO', 'ORD-010 con otro resumen no se confirma');
+select b2b_checkout('00000000-0000-0000-0000-0000000000a1', :'quote'::jsonb->>'hash', 'k-1', 'Entregar por la mañana') as order_id \gset
+select test.ok((select count(*) = 3 from b2b_suborders where order_id = :'order_id'), 'QA-008 tres distribuidores generan tres subpedidos');
+select test.ok((select count(*) = 0 from b2b_cart_items where cart_id = '00000000-0000-0000-0000-0000000000ca'), 'el carrito queda vacío');
+select test.ok(b2b_checkout('00000000-0000-0000-0000-0000000000a1', 'cualquiera', 'k-1') = :'order_id', 'QA-015 la misma clave no duplica el pedido');
+select test.ok((select count(*) = 1 from b2b_orders), 'QA-015 sigue habiendo un solo pedido');
+select id as sub_a from b2b_suborders where order_id = :'order_id' and distributor_id = :'org_da' \gset
+select id as sub_b from b2b_suborders where order_id = :'order_id' and distributor_id = :'org_db' \gset
+select id as sub_c from b2b_suborders where order_id = :'order_id' and distributor_id = :'org_dc' \gset
+select test.ok((select unit_price = 110000 and price_scope = 'cliente' from b2b_order_items where suborder_id = :'sub_a'), 'ORD-019 el ítem guarda precio y regla aplicada');
+reset role;
+select test.ok((select stock_qty = 76 from b2b_offers where id = '00000000-0000-0000-0000-0000000000f3'), 'el stock declarado se descuenta');
+set role authenticated;
+
+-- ---------- QA-011: aislamiento entre distribuidores --------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select test.ok((select count(*) = 1 from b2b_suborders), 'QA-011 B ve solo su subpedido');
+select test.ok((select count(*) = 0 from b2b_suborders where distributor_id = :'org_da'), 'QA-011 B no ve el subpedido de A');
+select test.ok((select count(*) = 0 from b2b_order_items where suborder_id = :'sub_a'), 'QA-011 B no ve los ítems de A');
+select test.ok((select count(*) = 0 from b2b_orders), 'QA-011 B no ve la orden completa del comercio');
+select test.ok((select count(*) = 0 from b2b_offers where distributor_id = :'org_da'), 'QA-011 B no ve ofertas de A');
+select test.ok((select count(*) = 0 from b2b_price_rules), 'QA-011 B no ve precios de A');
+select test.ok((select count(*) = 0 from b2b_distributor_customers where distributor_id = :'org_da'), 'QA-011 B no ve clientes de A');
+select test.ok((select count(*) = 0 from b2b_branches), 'QA-011 el distribuidor no lee sucursales');
+select test.throws($$select b2b_suborder_transition('$$ || :'sub_a' || $$','ACCEPTED')$$, 'TRANSICION_INVALIDA', 'QA-011 B no puede aceptar el subpedido de A');
+
+-- ---------- QA-009: un rechazo no cancela los demás ---------------------
+select test.throws($$select b2b_suborder_transition('$$ || :'sub_b' || $$','REJECTED')$$, 'MOTIVO_REQUERIDO', 'rechazar exige motivo');
+select b2b_suborder_transition(:'sub_b', 'REJECTED', 'Sin stock (ficticio)');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.ok((select count(*) = 2 from b2b_suborders where order_id = :'order_id' and status = 'SENT_TO_DISTRIBUTOR'), 'QA-009 los otros dos siguen');
+select test.ok((select status = 'PARTIALLY_COMPLETED' from b2b_orders where id = :'order_id'), 'QA-009 la orden queda parcialmente resuelta');
+select test.ok((select count(*) > 0 from b2b_notifications where title like '%Distri B%'), 'el comercio recibe el aviso del rechazo');
+
+-- ---------- Máquina de estados y entrega --------------------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select test.throws($$select b2b_suborder_transition('$$ || :'sub_a' || $$','DELIVERED')$$, 'TRANSICION_INVALIDA', 'ORD-012 no se saltan estados');
+select test.throws($$update b2b_suborders set status = 'DELIVERED' where id = '$$ || :'sub_a' || $$'$$, 'USAR_TRANSICION', 'el estado no se cambia por UPDATE');
+select b2b_suborder_transition(:'sub_a', 'ACCEPTED');
+select b2b_suborder_transition(:'sub_a', 'PREPARING');
+select b2b_suborder_transition(:'sub_a', 'READY_FOR_DISPATCH');
+update b2b_suborders set carrier = 'Reparto propio', tracking_code = 'R-1' where id = :'sub_a';
+select b2b_suborder_transition(:'sub_a', 'DISPATCHED');
+
+-- ---------- QA-010 / QA-016: snapshots ----------------------------------
+update b2b_offers set base_price = 999999 where id = '00000000-0000-0000-0000-0000000000f1';
+update b2b_price_rules set value = 1 where distributor_id = :'org_da';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a0';
+select b2b_save_agreement(:'ag_a','00000000-0000-0000-0000-00000000b001',:'org_da',:'t_py','2026-01-01','2026-01-31','vencido');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.ok((select unit_price = 110000 and line_total = 220000 from b2b_order_items where suborder_id = :'sub_a'), 'QA-010 el pedido conserva su precio');
+select test.ok((select distributor_id = :'org_da' and seller_snapshot->>'trade_name' = 'Distri A' from b2b_suborders where id = :'sub_a'), 'QA-016 el vencimiento del acuerdo no cambia el pedido');
+select test.ok((select count(*) = 0 from b2b_catalog('00000000-0000-0000-0000-0000000000a1') where brand_name = 'Marca Ficticia Uno'), 'acuerdo vencido: la marca deja de ofrecerse');
+reset role;
+select test.throws($$update b2b_order_items set unit_price = 1 where suborder_id = '$$ || :'sub_a' || $$'$$, 'SNAPSHOT_INMUTABLE', 'QA-010 ni siquiera el sistema reescribe el snapshot');
+select test.throws($$delete from b2b_orders where id = '$$ || :'order_id' || $$'$$, 'NO_SE_BORRA', 'los pedidos no se borran');
+set role authenticated;
+
+-- El comercio confirma la recepción → comisión 2 % sobre lo entregado
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select b2b_suborder_transition(:'sub_a', 'DELIVERED');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select test.ok((select amount = 4400 and base_amount = 220000 from b2b_commission_records where suborder_id = :'sub_a' and kind = 'cargo'), 'FIN-008 comisión 2 % de 220.000');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select test.ok((select count(*) = 0 from b2b_commission_records), 'B no ve comisiones de A');
+
+-- ---------- QA-014: entrega parcial -------------------------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select b2b_suborder_transition(:'sub_c', 'ACCEPTED');
+select b2b_suborder_transition(:'sub_c', 'PREPARING');
+select b2b_suborder_transition(:'sub_c', 'READY_FOR_DISPATCH');
+select b2b_suborder_transition(:'sub_c', 'DISPATCHED');
+select id as item_c from b2b_order_items where suborder_id = :'sub_c' \gset
+select b2b_suborder_deliver_partial(:'sub_c', jsonb_build_array(jsonb_build_object('item_id', :'item_c', 'delivered_qty', 18)), 'Faltaron 6 (ficticio)');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.ok((select status = 'PARTIALLY_DELIVERED' from b2b_suborders where id = :'sub_c'), 'QA-014 el subpedido refleja la entrega parcial');
+select test.ok((select status = 'PARTIALLY_CANCELLED' from b2b_orders where id = :'order_id'), 'QA-014 la orden refleja el resultado (uno rechazado, dos entregados)');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select test.ok((select base_amount = 162000 from b2b_commission_records where suborder_id = :'sub_c'), 'comisión sobre lo efectivamente entregado (18 × 9.000)');
+
+-- ---------- QA-013: pagos ----------------------------------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select b2b_declare_payment(:'sub_a', 235000, 'transferencia', 'Transferencia ficticia 001') as pay_a \gset
+select test.ok((select status = 'DECLARED' from b2b_payments where id = :'pay_a'), 'QA-013 el pago declarado no nace verificado');
+select test.throws($$select b2b_review_payment('$$ || :'pay_a' || $$','VERIFIED')$$, 'NO_PERMITIDO', 'QA-013 el comercio no verifica su propio pago');
+select test.throws($$select b2b_declare_payment('$$ || :'sub_b' || $$', 1000, 'qr')$$, 'SUBPEDIDO_NO_COBRABLE', 'no se paga un subpedido rechazado');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select test.throws($$select b2b_review_payment('$$ || :'pay_a' || $$','VERIFIED')$$, 'NO_PERMITIDO', 'QA-011 B no verifica pagos de A');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select b2b_review_payment(:'pay_a', 'VERIFIED');
+select test.ok((select status = 'VERIFIED' from b2b_payments where id = :'pay_a'), 'el distribuidor verifica el pago');
+
+-- ---------- Devolución: reverso de comisión -----------------------------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select b2b_suborder_transition(:'sub_a', 'RETURN_REQUESTED', 'Producto dañado (ficticio)');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select b2b_suborder_transition(:'sub_a', 'RETURNED');
+select test.ok((select sum(amount) = 0 and count(*) = 2 from b2b_commission_records where suborder_id = :'sub_a'), 'FIN-009 la devolución genera un reverso, no un borrado');
+
+-- ---------- Auditoría y anónimos ----------------------------------------
+select test.ok((select count(*) = 0 from b2b_audit), 'la auditoría solo la lee el operador');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a0';
+select test.ok((select count(*) > 0 from b2b_audit where entity = 'b2b_agreements'), 'ADM-012 los acuerdos quedan auditados');
+select test.ok((select count(*) > 0 from b2b_audit where entity = 'b2b_price_rules' and action = 'update'), 'los cambios de precio quedan auditados');
+reset role;
+set role anon;
+select test.throws($$select count(*) from b2b_offers$$, 'permission denied', 'un anónimo no lee ofertas');
+select test.throws($$select count(*) from b2b_organizations$$, 'permission denied', 'un anónimo no lee organizaciones');
+select test.ok((select count(*) = 3 from b2b_brands), 'las marcas activas son públicas');
+reset role;
+
+-- Toda tabla b2b_ tiene RLS activado (si falta, un anónimo podría leerla).
+select test.ok((select count(*) = 0 from pg_tables where schemaname = 'public' and tablename like 'b2b\_%' and not rowsecurity), 'todas las tablas b2b_ tienen RLS');
+-- Ninguna función b2b_ queda ejecutable por PUBLIC.
+select test.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                 where n.nspname = 'public' and p.proname like 'b2b\_%' and has_function_privilege('public', p.oid, 'execute')), 'ninguna función b2b_ abierta a PUBLIC');
