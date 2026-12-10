@@ -35,7 +35,7 @@ export default function Mayoristas() {
   if (!data) return <View style={s.screen} />;
 
   const links = (o: MyOrg): Link[] =>
-    o.kind === "minorista" ? [["Catálogo", () => router.push("/mayoristas/catalogo")], ["Carrito", () => router.push("/mayoristas/carrito")], ["Mis pedidos", () => router.push("/mayoristas/pedidos")]]
+    o.kind === "minorista" ? [["Catálogo", () => router.push("/mayoristas/catalogo")], ["Carrito", () => router.push("/mayoristas/carrito")], ["Mis pedidos", () => router.push("/mayoristas/pedidos")], ["Agregar sucursal", () => router.push(`/mayoristas/sucursal?org=${o.id}`)]]
     : o.kind === "distribuidor" ? [["Pedidos recibidos", () => router.push(`/mayoristas/recibidos?org=${o.id}`)], ["Vender a un cliente", () => router.push(`/mayoristas/vender?org=${o.id}`)], ["Ofertas y precios (web)", () => Linking.openURL(`${WEB}/mayoristas/distribuidor?org=${o.id}&t=ofertas`)]]
     : o.kind === "fabricante" ? [["Acuerdos y cobertura (web)", () => Linking.openURL(`${WEB}/mayoristas/marca?org=${o.id}`)]]
     : [["Administración (web)", () => Linking.openURL(`${WEB}/admin?t=mayoristas`)]];
@@ -44,9 +44,9 @@ export default function Mayoristas() {
     <ScrollView style={s.screen} contentContainerStyle={s.pad}>
       {data.orgs.length === 0 && (
         <View style={[s.card, { gap: 10 }]}>
-          <Text style={s.body}>Todavía no sos parte de ningún comercio, distribuidora o marca. El registro se hace en la web y después lo manejás desde acá.</Text>
-          <Button title="Registrar mi comercio" onPress={() => Linking.openURL(`${WEB}/mayoristas/registro?tipo=minorista`)} />
-          <Button title="Soy distribuidor" kind="ghost" onPress={() => Linking.openURL(`${WEB}/mayoristas/registro?tipo=distribuidor`)} />
+          <Text style={s.body}>Todavía no sos parte de ningún comercio, distribuidora o marca.</Text>
+          <Button title="Registrar mi comercio" onPress={() => router.push("/mayoristas/registro")} />
+          <Button title="Soy distribuidor (web)" kind="ghost" onPress={() => Linking.openURL(`${WEB}/mayoristas/registro?tipo=distribuidor`)} />
         </View>
       )}
       {data.orgs.map((o) => (
@@ -69,6 +69,9 @@ export default function Mayoristas() {
           </View>
         </View>
       ))}
+      {data.orgs.length > 0 && !data.orgs.some((o) => o.kind === "minorista") && (
+        <Button title="Registrar un comercio" kind="ghost" onPress={() => router.push("/mayoristas/registro")} />
+      )}
       {data.avisos.length > 0 && (
         <View style={[s.card, { gap: 8 }]}>
           <Text style={s.h2}>Avisos</Text>
