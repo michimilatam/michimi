@@ -357,6 +357,32 @@ select test.throws($$select count(*) from b2b_organizations$$, 'permission denie
 select test.ok((select count(*) = 3 from b2b_brands), 'las marcas activas son públicas');
 reset role;
 
+-- ---------- P-07: liquidación mensual de comisiones ---------------------
+select test.ok((select count(*) = 1 from cron.job where jobname = 'mayoristas-liquidaciones'), 'la liquidación mensual está programada');
+select b2b_build_statements(now()::date) as n_st \gset
+select test.ok(:n_st >= 1, 'se arma al menos una liquidación');
+select test.ok(b2b_build_statements(now()::date) = 0, 'armarla de nuevo no duplica');
+select test.ok((select count(*) = 0 from b2b_commission_records where statement_id is null and settlement = 'pendiente'), 'todo lo pendiente quedó en una liquidación');
+select test.ok((select bool_and(s.amount = (select sum(amount) from b2b_commission_records r where r.statement_id = s.id)) from b2b_commission_statements s), 'el total coincide con sus movimientos');
+select id as st_c from b2b_commission_statements where distributor_id = :'org_dc' \gset
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select test.ok((select count(*) = 1 from b2b_commission_statements), 'el distribuidor ve solo su liquidación');
+select test.throws($$select b2b_set_statement_status('$$ || :'st_c' || $$','facturada','001-001-0000001')$$, 'NO_PERMITIDO', 'el distribuidor no factura');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select test.ok((select count(*) = 0 from b2b_commission_statements where distributor_id = :'org_dc'), 'otro distribuidor no la ve');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a0';
+select test.throws($$select b2b_close_commission_month(now()::date)$$, 'MES_ABIERTO', 'el mes en curso no se liquida');
+select test.throws($$select b2b_set_statement_status('$$ || :'st_c' || $$','facturada')$$, 'MOTIVO_REQUERIDO', 'facturar pide el número de factura');
+select test.throws($$select b2b_set_statement_status('$$ || :'st_c' || $$','cobrada','x')$$, 'TRANSICION_INVALIDA', 'no se cobra sin facturar');
+select b2b_set_statement_status(:'st_c', 'facturada', '001-001-0000001 (ficticia)');
+select test.ok((select bool_and(settlement = 'facturada') from b2b_commission_records where statement_id = :'st_c'), 'los movimientos quedan facturados');
+select b2b_set_statement_status(:'st_c', 'cobrada', 'Transferencia ficticia');
+select test.ok((select bool_and(settlement = 'liquidada') from b2b_commission_records where statement_id = :'st_c'), 'los movimientos quedan liquidados');
+select test.throws($$select b2b_set_statement_status('$$ || :'st_c' || $$','anulada','error')$$, 'TRANSICION_INVALIDA', 'una liquidación cobrada no se anula');
+reset role;
+select test.ok((select count(*) >= 1 from test.mails where to_ = 'dist.c@ficticio.test' and subject like 'Liquidación de comisiones%'), 'el distribuidor recibe el email de la liquidación');
+
 -- Toda tabla b2b_ tiene RLS activado (si falta, un anónimo podría leerla).
 select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@ficticio.test' and subject like 'Tu pedido%'), 'el comercio recibe emails de cambios de su pedido');
 

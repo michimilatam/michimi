@@ -5,10 +5,12 @@ import { RpcAction } from "@/components/b2b/RpcAction";
 import { AgreementForm } from "@/components/b2b/AgreementForm";
 import { NewBrand, NewProduct, NewCommissionRule, CatalogStatus } from "./MayoristasForms";
 
+const STATEMENT_LABEL: Record<string, string> = { abierta: "Por facturar", facturada: "Facturada, por cobrar", cobrada: "Cobrada", anulada: "Anulada" };
+
 /** Backoffice B2B: aprobaciones, ubicaciones, catálogo maestro, acuerdos, cobertura y comisiones. */
 export async function Mayoristas() {
   const supabase = await supabaseServer();
-  const [orgs, branches, brands, proposed, dists, terr, ags, cov, rules, orders, late] = await Promise.all([
+  const [orgs, branches, brands, proposed, dists, terr, ags, cov, rules, orders, stmts, late] = await Promise.all([
     supabase.from("b2b_organizations").select("id,kind,legal_name,trade_name,ruc,ruc_dv,ci,ruc_status,phone,email,status,created_at").in("status", ["pendiente"]).order("created_at"),
     supabase.from("b2b_branches").select("id,name,address,city,region,lat,lng,created_at,org:b2b_organizations(trade_name,status)").is("location_verified_at", null).not("lat", "is", null).order("created_at"),
     supabase.from("b2b_brands").select("id,name,status").order("name"),
@@ -19,11 +21,15 @@ export async function Mayoristas() {
     supabase.from("b2b_coverage_requests").select("id,note,created_at,status,branch:b2b_branches(name,city,region),brand:b2b_brands(name)").eq("status", "abierta").order("created_at").limit(100),
     supabase.from("b2b_commission_rules").select("id,pct_bp,fixed_amount,starts_on,ends_on,active,distributor_id").order("created_at", { ascending: false }),
     supabase.from("b2b_orders").select("id,total_amount", { count: "exact" }).gte("placed_at", new Date(Date.now() - 30 * 864e5).toISOString()),
+    supabase.from("b2b_commission_statements").select("id,number,distributor_id,period,amount,records,status,invoice_number,payment_ref").order("period", { ascending: false }).order("number", { ascending: false }).limit(60),
     supabase.from("b2b_suborders").select("id,order_number,total,respond_by,seller_snapshot,branch_snapshot").eq("status", "SENT_TO_DISTRIBUTOR").lt("respond_by", new Date().toISOString()).order("respond_by").limit(100),
   ]);
   type Late = { id: string; order_number: number; total: number; respond_by: string; seller_snapshot: { trade_name: string; phone?: string | null }; branch_snapshot: { name: string; retailer?: { trade_name: string } } };
   const distOpts = ((dists.data ?? []) as { id: string; trade_name: string }[]).map((d) => ({ id: d.id, label: d.trade_name }));
   const gmv = (orders.data ?? []).reduce((t, o) => t + o.total_amount, 0);
+  const distName = new Map(((dists.data ?? []) as { id: string; trade_name: string }[]).map((d) => [d.id, d.trade_name]));
+  const py = new Date(Date.now() - 3 * 36e5);
+  const prevMonth = new Date(Date.UTC(py.getUTCFullYear(), py.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
 
   return (
     <div className="space-y-6">
@@ -125,6 +131,22 @@ export async function Mayoristas() {
         <h2 className="text-lg font-semibold">Comisiones</h2>
         <ul className="text-sm">{(rules.data ?? []).map((r) => <li key={r.id}>{(r.pct_bp / 100).toLocaleString("es-PY")} %{r.fixed_amount ? ` + ${gs(r.fixed_amount)}` : ""} · {r.distributor_id ? "un distribuidor" : "general"} · desde {r.starts_on}{r.ends_on ? ` hasta ${r.ends_on}` : ""}{r.active ? "" : " · inactiva"}</li>)}</ul>
         <NewCommissionRule distributors={distOpts} />
+        <h3 className="pt-2 font-semibold">Liquidaciones mensuales</h3>
+        <p className="text-sm text-ink-soft">Se arman solas el día 1 con lo pendiente hasta fin del mes anterior. Facturá desde tu sistema y cargá acá el número; el distribuidor recibe el aviso y el email.</p>
+        <RpcAction fn="b2b_close_commission_month" args={{ p_period: prevMonth }} label={`Liquidar ${prevMonth.slice(5, 7)}/${prevMonth.slice(0, 4)} ahora`} done="Listo" />
+        <ul className="divide-y divide-line rounded-card border border-line bg-card">
+          {(stmts.data ?? []).map((st) => (
+            <li key={st.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+              <span><b>Liquidación {st.number}</b> · {distName.get(st.distributor_id) ?? "Distribuidor"} · {st.period.slice(5, 7)}/{st.period.slice(0, 4)} · {st.records} movimientos · <b>{gs(st.amount)}</b> · {STATEMENT_LABEL[st.status] ?? st.status}{st.invoice_number ? ` · factura ${st.invoice_number}` : ""}{st.payment_ref ? ` · cobro ${st.payment_ref}` : ""}</span>
+              <span className="flex flex-wrap gap-2">
+                {st.status === "abierta" && <RpcAction fn="b2b_set_statement_status" args={{ p_statement: st.id, p_status: "facturada" }} reasonArg="p_ref" reasonLabel="N.º de factura" label="Facturada" tone="primary" done="Facturada" />}
+                {st.status === "facturada" && <RpcAction fn="b2b_set_statement_status" args={{ p_statement: st.id, p_status: "cobrada" }} reasonArg="p_ref" reasonLabel="Referencia del cobro" label="Cobrada" tone="primary" done="Cobrada" />}
+                {(st.status === "abierta" || st.status === "facturada") && <RpcAction fn="b2b_set_statement_status" args={{ p_statement: st.id, p_status: "anulada" }} reasonArg="p_ref" label="Anular" tone="bad" done="Anulada" />}
+              </span>
+            </li>
+          ))}
+          {(stmts.data ?? []).length === 0 && <li className="p-3 text-sm text-ink-soft">Todavía no hay liquidaciones.</li>}
+        </ul>
       </section>
     </div>
   );
