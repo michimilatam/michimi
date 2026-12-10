@@ -252,11 +252,26 @@ async function Acuerdos({ orgId }: { orgId: string }) {
 
 async function Comisiones({ orgId }: { orgId: string }) {
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("b2b_commission_records").select("id,amount,base_amount,kind,settlement,created_at,note,rule_snapshot").eq("distributor_id", orgId).order("created_at", { ascending: false }).limit(200);
-  const total = (data ?? []).filter((c) => c.settlement === "pendiente").reduce((t, c) => t + c.amount, 0);
+  const [{ data }, { data: stmts }] = await Promise.all([
+    supabase.from("b2b_commission_records").select("id,amount,base_amount,kind,settlement,created_at,note,rule_snapshot,statement_id").eq("distributor_id", orgId).order("created_at", { ascending: false }).limit(200),
+    supabase.from("b2b_commission_statements").select("id,number,period,amount,records,status,invoice_number").eq("distributor_id", orgId).neq("status", "anulada").order("period", { ascending: false }).limit(24),
+  ]);
+  const total = (data ?? []).filter((c) => c.settlement === "pendiente" && !c.statement_id).reduce((t, c) => t + c.amount, 0);
+  const STATUS: Record<string, string> = { abierta: "Por facturar", facturada: "Facturada, por pagar", cobrada: "Pagada" };
   return (
     <section className="space-y-2">
-      <p className="text-sm">Pendiente de liquidar: <b>{gs(total)}</b></p>
+      <p className="text-sm text-ink-soft">Michimi cobra su comisión sobre lo entregado, con IVA incluido y sin el envío. Cada mes recibís una liquidación con su factura.</p>
+      {(stmts ?? []).length > 0 && (
+        <ul className="divide-y divide-line rounded-card border border-line bg-card">
+          {(stmts ?? []).map((st) => (
+            <li key={st.id} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
+              <span><b>Liquidación {st.period.slice(5, 7)}/{st.period.slice(0, 4)}</b> · {st.records} movimientos · {STATUS[st.status] ?? st.status}{st.invoice_number ? ` · factura ${st.invoice_number}` : ""}</span>
+              <span className="font-semibold tabular-nums">{gs(st.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-sm">Del mes en curso (todavía sin liquidar): <b>{gs(total)}</b></p>
       <ul className="divide-y divide-line rounded-card border border-line bg-card">
         {(data ?? []).map((c) => (
           <li key={c.id} className="flex justify-between p-3 text-sm">
