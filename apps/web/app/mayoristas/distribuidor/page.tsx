@@ -6,7 +6,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { fmtDate, gs, myOrgs } from "@/lib/b2b";
 import { RpcAction } from "@/components/b2b/RpcAction";
 import { AddMember } from "../comercio/Forms";
-import { OfferRow, NewOffer, ImportOffers, NewPriceRule, SettingsForm, PaymentMethodForm, CustomerRow, DeactivateRule } from "./Forms";
+import { OfferRow, NewOffer, ImportOffers, ImportPriceRules, NewPriceRule, SettingsForm, PaymentMethodForm, CustomerRow, DeactivateRule } from "./Forms";
 
 export const metadata: Metadata = { title: "Portal del distribuidor", robots: { index: false } };
 
@@ -122,7 +122,7 @@ async function Precios({ orgId, canEdit }: { orgId: string; canEdit: boolean }) 
   const supabase = await supabaseServer();
   const [{ data: rules }, { data: offers }, { data: customers }, { data: groups }, { data: cats }] = await Promise.all([
     supabase.from("b2b_price_rules").select("id,scope,kind,value,min_qty,starts_at,ends_at,active,label,segment,retailer_id,branch_id,group_id,category,offer:b2b_offers(variant:b2b_variants(presentation,product:b2b_products(name)))").eq("distributor_id", orgId).order("created_at", { ascending: false }),
-    supabase.from("b2b_offers").select("id,variant:b2b_variants(presentation,product:b2b_products(name))").eq("distributor_id", orgId),
+    supabase.from("b2b_offers").select("id,variant:b2b_variants(master_sku,barcode,presentation,product:b2b_products(name))").eq("distributor_id", orgId),
     supabase.rpc("b2b_my_customers", { p_distributor: orgId }),
     supabase.from("b2b_customer_groups").select("id,name").eq("distributor_id", orgId),
     supabase.from("b2b_categories").select("slug,label").order("position"),
@@ -134,6 +134,12 @@ async function Precios({ orgId, canEdit }: { orgId: string; canEdit: boolean }) 
   return (
     <section className="space-y-3">
       <p className="text-sm text-ink-soft">Precedencia: sucursal › cliente › grupo › segmento › promoción general › precio de lista. Solo vos ves estas reglas; cada comercio ve únicamente su precio final.</p>
+      {canEdit && <ImportPriceRules orgId={orgId} ctx={{
+        customers: ((customers ?? []) as { retailer_id: string; ruc: string | null; ci: string | null }[]).map((c) => ({ retailer_id: c.retailer_id, ruc: c.ruc, ci: c.ci })),
+        groups: (groups ?? []).map((g) => ({ id: g.id, name: g.name })),
+        offers: (offers ?? []).map((o) => { const v = o.variant as unknown as { master_sku: string; barcode: string | null }; return { id: o.id, sku: v.master_sku, barcode: v.barcode }; }),
+        categories: (cats ?? []).map((c) => ({ slug: c.slug, label: c.label })),
+      }} />}
       {canEdit && <NewPriceRule orgId={orgId} offers={offerOpts} customers={((customers ?? []) as { retailer_id: string; trade_name: string }[]).map((c) => ({ id: c.retailer_id, label: c.trade_name }))} groups={(groups ?? []).map((g) => ({ id: g.id, label: g.name }))} categories={(cats ?? []).map((c) => ({ id: c.slug, label: c.label }))} />}
       <ul className="divide-y divide-line rounded-card border border-line bg-card">
         {(rules ?? []).length === 0 && <li className="p-4 text-sm text-ink-soft">Sin reglas: todos ven tu precio de lista.</li>}

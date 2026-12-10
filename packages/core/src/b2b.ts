@@ -341,3 +341,87 @@ export function b2bErrorMessage(raw: string | undefined | null): string {
   const code = Object.keys(B2B_ERRORS).find((k) => raw.includes(k));
   return code ? B2B_ERRORS[code]! : raw.split(":").slice(1).join(":").trim() || raw;
 }
+
+// ---------- Importación de precios especiales por planilla ----------------
+/**
+ * Columnas: para; producto; precio o descuento; desde (unidades); hasta (dd/mm/aaaa); nota.
+ * - para: RUC (80012345-6) o cédula del cliente, "grupo <nombre>", "segmento <nombre>" o "todos".
+ * - producto: SKU maestro o código de barras de una oferta tuya, "categoría <nombre>", o vacío (todo el catálogo).
+ * - precio o descuento: "10%" (descuento), "-5.000" (descuento en ₲) o "125.000" (precio fijo, solo con producto).
+ */
+export interface PriceImportContext {
+  customers: { retailer_id: string; ruc: string | null; ci: string | null }[];
+  groups: { id: string; name: string }[];
+  offers: { id: string; sku: string; barcode: string | null }[];
+  categories: { slug: string; label: string }[];
+}
+export interface PriceImportRow {
+  scope: Exclude<PriceScope, "sucursal">; retailer_id: string | null; group_id: string | null; segment: string | null;
+  offer_id: string | null; category: string | null; kind: PriceKind; value: number; min_qty: number; ends_at: string | null; label: string | null;
+}
+
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+export function parsePriceImportLine(line: string, ctx: PriceImportContext): PriceImportRow | string {
+  const [para = "", prod = "", val = "", desde = "", hasta = "", nota = ""] = line.split(/[;\t]/).map((x) => x.trim());
+  const row: PriceImportRow = { scope: "todos", retailer_id: null, group_id: null, segment: null, offer_id: null, category: null,
+    kind: "descuento_pct", value: 0, min_qty: 1, ends_at: null, label: nota || null };
+
+  // Para quién
+  const p = norm(para);
+  if (p === "todos" || p === "") row.scope = "todos";
+  else if (p.startsWith("grupo ")) {
+    const g = ctx.groups.find((x) => norm(x.name) === p.slice(6).trim());
+    if (!g) return `no existe el grupo "${para.slice(6).trim()}"`;
+    row.scope = "grupo"; row.group_id = g.id;
+  } else if (p.startsWith("segmento ")) {
+    row.scope = "segmento"; row.segment = para.slice(9).trim();
+  } else {
+    const digits = para.replace(/[.\s]/g, "");
+    const ruc = digits.match(/^(\d{3,9})-?\d$/)?.[1];
+    const c = ctx.customers.find((x) => (x.ruc && (x.ruc === digits || x.ruc === ruc)) || (x.ci && x.ci === digits));
+    if (!c) return `"${para}" no es un cliente tuyo (RUC o cédula), ni grupo, segmento o todos`;
+    row.scope = "cliente"; row.retailer_id = c.retailer_id;
+  }
+
+  // Sobre qué
+  const q = norm(prod);
+  if (q.startsWith("categoria ")) {
+    const name = q.slice(10).trim();
+    const cat = ctx.categories.find((x) => norm(x.label) === name || x.slug === name);
+    if (!cat) return `no existe la categoría "${prod.slice(10).trim()}"`;
+    row.category = cat.slug;
+  } else if (q) {
+    const o = ctx.offers.find((x) => x.sku === prod || x.barcode === prod);
+    if (!o) return `el producto ${prod} no está entre tus ofertas`;
+    row.offer_id = o.id;
+  }
+
+  // Precio o descuento
+  const v = val.replace(/\s/g, "");
+  if (/%$/.test(v)) {
+    const pct = Number(v.slice(0, -1).replace(",", "."));
+    if (!(pct > 0 && pct <= 90)) return "el descuento tiene que estar entre 0 y 90 %";
+    row.kind = "descuento_pct"; row.value = Math.round(pct * 100);
+  } else {
+    const amount = Number(v.replace(/^-/, "").replace(/\./g, ""));
+    if (!/^-?[\d.]+$/.test(v) || !(amount > 0)) return `"${val}" no es un precio ni un descuento`;
+    if (v.startsWith("-")) { row.kind = "descuento_monto"; row.value = amount; }
+    else { if (!row.offer_id) return "un precio fijo necesita un producto"; row.kind = "precio_fijo"; row.value = amount; }
+  }
+
+  if (desde) { const n = Number(desde); if (!Number.isInteger(n) || n < 1) return "\"desde\" tiene que ser un número de unidades"; row.min_qty = n; }
+  if (hasta) {
+    const m = hasta.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m) return "la fecha \"hasta\" va como dd/mm/aaaa";
+    const d = new Date(`${m[3]}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}T23:59:59-03:00`);
+    if (Number.isNaN(d.getTime())) return "la fecha \"hasta\" no existe";
+    row.ends_at = d.toISOString();
+  }
+  return row;
+}
+
+/** Misma regla (para quién, sobre qué, tipo y desde cuántas unidades): reimportar la actualiza en vez de duplicarla. */
+export function priceRuleKey(r: { scope: string; retailer_id: string | null; group_id: string | null; segment: string | null; offer_id: string | null; category: string | null; kind: string; min_qty: number }): string {
+  return [r.scope, r.retailer_id, r.group_id, r.segment && norm(r.segment), r.offer_id, r.category, r.kind, r.min_qty].join("|");
+}

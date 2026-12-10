@@ -48,7 +48,7 @@ Cada una está implementada con un valor por defecto conservador, fácil de camb
 | P-06 | ¿Base de la comisión? | Lo entregado (cantidad entregada × precio), con IVA incluido y sin envío. Se calcula al entregar. | Confirmar si es con o sin IVA. |
 | P-07 | ¿Quién factura la comisión y cuándo se liquida? | Registros con `settlement` pendiente, facturada o liquidada. Sin calendario automático. | Liquidación mensual con factura de Michimi al distribuidor. |
 | P-08 | ¿Crédito comercial? | Es un medio de pago más, que configura el distribuidor. El riesgo es del distribuidor. | Mantener. |
-| P-09 | ¿Qué campos importan los distribuidores? | Precio de lista, mínimo, múltiplo, stock y código propio. Los precios privados se cargan desde la pantalla. | Sumar la importación de reglas de precio en la fase 2. |
+| P-09 | ¿Qué campos importan los distribuidores? | Ofertas: precio de lista, mínimo, múltiplo, stock y código propio. Precios especiales: para (RUC/cédula, grupo, segmento o todos), producto o categoría, precio fijo o descuento, desde, hasta y nota; reimportar actualiza. | Mantener. |
 | P-10 | ¿Exactitud geográfica para activar una sucursal? | GPS del celular más la validación del operador. | Validar automáticamente cuando el punto cae dentro del polígono del departamento declarado. |
 | P-11 | ¿Territorios superpuestos o de frontera? | Se resuelven con excepciones que aprueba el operador. | Mantener. |
 | P-12 | ¿Qué pasa si vence un acuerdo con un pedido pendiente de aceptación? | El pedido conserva su distribuidor y el distribuidor puede aceptarlo igual (QA-016). | Mantener. |
