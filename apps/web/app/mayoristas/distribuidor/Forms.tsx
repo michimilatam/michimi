@@ -307,3 +307,50 @@ export function PaymentMethodForm({ orgId }: { orgId: string }) {
     </form>
   );
 }
+
+/** El vendedor arma un pedido para la sucursal de un cliente. El comercio lo revisa y lo confirma. */
+export function ProposeOrder({ orgId, branches, offers }: {
+  orgId: string;
+  branches: { branch_id: string; branch_name: string; city: string; trade_name: string }[];
+  offers: { id: string; label: string; price: number; min_qty: number; multiple: number }[];
+}) {
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [filter, setFilter] = useState("");
+  const [sent, setSent] = useState(false);
+  const { busy, error, save } = useSave();
+  const items = Object.entries(qty).filter(([, q]) => q > 0).map(([offer_id, q]) => ({ offer_id, qty: q }));
+  const shown = offers.filter((o) => o.label.toLowerCase().includes(filter.toLowerCase()));
+  if (branches.length === 0) return <p className="rounded-card border border-dashed border-line p-6 text-sm text-ink-soft">Tus clientes aparecen acá después de su primer pedido en Michimi.</p>;
+  return (
+    <form className="space-y-3 rounded-card border border-line bg-card p-4" onSubmit={(e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const f = new FormData(form);
+      save(() => supabaseBrowser().rpc("b2b_propose_order", { p_distributor: orgId, p_branch: String(f.get("branch")), p_items: items, p_note: String(f.get("note") ?? "") }),
+        () => { setQty({}); setSent(true); form.reset(); });
+    }}>
+      <h2 className="font-semibold">Nueva propuesta de pedido</h2>
+      <p className="text-sm text-ink-soft">El comercio la recibe por aviso y email, y la pasa a su carrito si le sirve. No se compra nada hasta que él confirma.</p>
+      <label className="label" htmlFor="branch">Cliente y sucursal</label>
+      <select id="branch" name="branch" required className="field">
+        {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.trade_name} · {b.branch_name} ({b.city})</option>)}
+      </select>
+      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Buscar producto" className="field" aria-label="Buscar producto" />
+      <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded-card border border-line">
+        {shown.map((o) => (
+          <li key={o.id} className="flex items-center justify-between gap-2 p-2 text-sm">
+            <span>{o.label} <span className="text-ink-soft">· {gs(o.price)}{o.min_qty > 1 ? ` · mín. ${o.min_qty}` : ""}{o.multiple > 1 ? ` · de a ${o.multiple}` : ""}</span></span>
+            <input type="number" min={0} step={o.multiple} inputMode="numeric" value={qty[o.id] ?? ""} aria-label={`Cantidad de ${o.label}`}
+              onChange={(e) => setQty({ ...qty, [o.id]: Math.max(0, Number(e.target.value) || 0) })} className="field h-10 w-24" />
+          </li>
+        ))}
+        {shown.length === 0 && <li className="p-2 text-sm text-ink-soft">Sin productos publicados.</li>}
+      </ul>
+      <label className="label" htmlFor="note">Nota para el comercio <span className="font-normal">(opcional)</span></label>
+      <input id="note" name="note" maxLength={500} className="field" placeholder="Lo de siempre, más la promo de la semana" />
+      <button disabled={busy || items.length === 0} className="btn-primary w-full">{busy ? "Enviando…" : `Enviar propuesta (${items.length} productos)`}</button>
+      {sent && !error && <p className="text-sm text-ok">Propuesta enviada.</p>}
+      {error && <p className="text-sm text-bad">{error}</p>}
+    </form>
+  );
+}

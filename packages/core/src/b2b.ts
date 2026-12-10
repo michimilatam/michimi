@@ -334,6 +334,10 @@ export const B2B_ERRORS: Record<string, string> = {
   MOTIVO_REQUERIDO: "Escribí el motivo.",
   EXCLUSIVIDAD: "Ya hay un distribuidor exclusivo para esa marca en ese territorio.",
   SIN_CUENTA: "Esa persona tiene que crear su cuenta en Michimi primero.",
+  NO_ES_CLIENTE: "Esa sucursal no es de un cliente tuyo.",
+  OFERTA_AJENA: "Hay productos que no son ofertas tuyas o cantidades inválidas.",
+  PROPUESTA_VACIA: "Elegí al menos un producto.",
+  PROPUESTA_CERRADA: "Esa propuesta ya se usó o se descartó.",
 };
 
 export function b2bErrorMessage(raw: string | undefined | null): string {

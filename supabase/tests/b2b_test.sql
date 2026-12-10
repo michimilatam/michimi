@@ -35,7 +35,8 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000c1','despensa.a@ficticio.test'),
   ('00000000-0000-0000-0000-0000000000c2','despensa.b@ficticio.test'),
   ('00000000-0000-0000-0000-0000000000c3','comprador.a1@ficticio.test'),
-  ('00000000-0000-0000-0000-0000000000c4','kiosco.ci@ficticio.test');
+  ('00000000-0000-0000-0000-0000000000c4','kiosco.ci@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000d4','vendedor.a@ficticio.test');
 update profiles set is_admin = true where id = '00000000-0000-0000-0000-0000000000a0';
 
 -- RUC ficticios con su dígito verificador correcto
@@ -227,6 +228,35 @@ select test.ok((select sum(buying_retailers_90d) >= 1 from b2b_brand_coverage(:'
 select test.ok((select sum(open_requests) = 0 from b2b_brand_coverage(:'org_mk')), 'las solicitudes de otra marca no cuentan');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
 select test.ok((select count(*) = 0 from b2b_brand_coverage(:'org_mk')), 'un distribuidor no ve la cobertura de la marca');
+
+-- ---------- Pedidos tomados por el vendedor ----------------------------
+select b2b_add_member(:'org_da', 'vendedor.a@ficticio.test', 'sales_rep');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d4';
+select test.ok((select count(*) = 1 from b2b_customer_branches(:'org_da') where branch_id = '00000000-0000-0000-0000-0000000000a1'), 'el vendedor ve la sucursal de su cliente');
+select test.ok((select count(*) = 0 from b2b_customer_branches(:'org_da') where branch_id = '00000000-0000-0000-0000-0000000000b1'), 'el vendedor no ve sucursales que no son clientes');
+select test.throws($$select b2b_propose_order('$$ || :'org_da' || $$','00000000-0000-0000-0000-0000000000b1','[{"offer_id":"00000000-0000-0000-0000-0000000000f1","qty":6}]')$$, 'NO_ES_CLIENTE', 'no se propone a quien no es cliente');
+select test.throws($$select b2b_propose_order('$$ || :'org_da' || $$','00000000-0000-0000-0000-0000000000a1','[{"offer_id":"00000000-0000-0000-0000-0000000000f2","qty":6}]')$$, 'OFERTA_AJENA', 'no se proponen ofertas de otro distribuidor');
+select test.throws($$select b2b_propose_order('$$ || :'org_da' || $$','00000000-0000-0000-0000-0000000000a1','[]')$$, 'PROPUESTA_VACIA', 'propuesta vacía');
+select b2b_propose_order(:'org_da', '00000000-0000-0000-0000-0000000000a1', '[{"offer_id":"00000000-0000-0000-0000-0000000000f1","qty":6}]', 'Lo de siempre') as prop1 \gset
+select b2b_propose_order(:'org_da', '00000000-0000-0000-0000-0000000000a1', '[{"offer_id":"00000000-0000-0000-0000-0000000000f1","qty":2}]') as prop2 \gset
+select test.throws($$select b2b_accept_proposal('$$ || :'prop1' || $$')$$, 'NO_PERMITIDO', 'el vendedor no acepta por el comercio');
+select test.ok((select count(*) = 2 from b2b_distributor_proposals(:'org_da')), 'el distribuidor ve sus propuestas');
+select test.ok((select count(*) = 0 from b2b_branch_proposals('00000000-0000-0000-0000-0000000000a1')), 'el vendedor no lee las propuestas como si fuera la sucursal');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select test.ok((select count(*) = 0 from b2b_order_proposals), 'otro distribuidor no ve la propuesta');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c3';
+select test.ok((select count(*) = 2 from b2b_order_proposals where status = 'pendiente'), 'el comprador de la sucursal ve las propuestas');
+select test.ok((select jsonb_array_length(items) = 1 and distributor = 'Distri A' from b2b_branch_proposals('00000000-0000-0000-0000-0000000000a1') where id = :'prop1'), 'la sucursal ve la propuesta con nombres');
+select test.ok((select count(*) = 0 from b2b_distributor_proposals(:'org_da')), 'el comercio no lee la lista del distribuidor');
+select b2b_accept_proposal(:'prop1');
+select test.ok((select qty = 6 from b2b_cart_items i join b2b_carts c on c.id = i.cart_id where c.branch_id = '00000000-0000-0000-0000-0000000000a1' and i.offer_id = '00000000-0000-0000-0000-0000000000f1'), 'aceptar pasa los productos al carrito');
+select test.throws($$select b2b_accept_proposal('$$ || :'prop1' || $$')$$, 'PROPUESTA_CERRADA', 'una propuesta se acepta una sola vez');
+select b2b_dismiss_proposal(:'prop2');
+select test.ok((select status = 'descartada' from b2b_order_proposals where id = :'prop2'), 'el comercio descarta una propuesta');
+delete from b2b_cart_items where cart_id = '00000000-0000-0000-0000-0000000000ca';
+reset role;
+select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@ficticio.test' and subject like 'Propuesta de pedido%'), 'el comercio recibe el email de la propuesta');
+set role authenticated;
 
 -- ---------- QA-011: aislamiento entre distribuidores --------------------
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';

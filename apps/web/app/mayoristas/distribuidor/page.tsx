@@ -6,7 +6,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { fmtDate, gs, myOrgs } from "@/lib/b2b";
 import { RpcAction } from "@/components/b2b/RpcAction";
 import { AddMember } from "../comercio/Forms";
-import { OfferRow, NewOffer, ImportOffers, ImportPriceRules, NewPriceRule, SettingsForm, PaymentMethodForm, CustomerRow, DeactivateRule } from "./Forms";
+import { OfferRow, NewOffer, ImportOffers, ImportPriceRules, NewPriceRule, SettingsForm, PaymentMethodForm, CustomerRow, DeactivateRule, ProposeOrder } from "./Forms";
 
 export const metadata: Metadata = { title: "Portal del distribuidor", robots: { index: false } };
 
@@ -39,10 +39,11 @@ export default async function Distribuidor({ searchParams }: { searchParams: SP 
         {org.status !== "aprobada" && <p className="text-sm text-warn">Tu distribuidora está en revisión: los comercios todavía no ven tus ofertas.</p>}
       </header>
       <nav className="flex flex-wrap gap-2">
-        {tab("pedidos", "Pedidos")}{tab("ofertas", "Ofertas")}{tab("precios", "Precios")}{tab("clientes", "Clientes")}
+        {tab("pedidos", "Pedidos")}{tab("vender", "Vender")}{tab("ofertas", "Ofertas")}{tab("precios", "Precios")}{tab("clientes", "Clientes")}
         {tab("condiciones", "Condiciones")}{tab("acuerdos", "Marcas y zonas")}{tab("comisiones", "Comisiones")}{tab("equipo", "Equipo")}
       </nav>
       {t === "pedidos" && <Pedidos orgId={org.id} estado={sp.estado} />}
+      {t === "vender" && <Vender orgId={org.id} canPropose={await has("proposals.create")} />}
       {t === "ofertas" && <Ofertas orgId={org.id} canEdit={await has("catalog.manage")} />}
       {t === "precios" && <Precios orgId={org.id} canEdit={await has("prices.manage")} />}
       {t === "clientes" && <Clientes orgId={org.id} canEdit={await has("customers.manage")} />}
@@ -51,6 +52,42 @@ export default async function Distribuidor({ searchParams }: { searchParams: SP 
       {t === "comisiones" && <Comisiones orgId={org.id} />}
       {t === "equipo" && <Equipo orgId={org.id} canEdit={await has("members.manage")} me={u.user!.id} />}
     </div>
+  );
+}
+
+const PROPOSAL_LABEL: Record<string, string> = { pendiente: "Esperando al comercio", aceptada: "Pasó al carrito", descartada: "Descartada" };
+
+async function Vender({ orgId, canPropose }: { orgId: string; canPropose: boolean }) {
+  const supabase = await supabaseServer();
+  const [{ data: branches }, { data: offers }, { data: props }] = await Promise.all([
+    canPropose ? supabase.rpc("b2b_customer_branches", { p_distributor: orgId }) : Promise.resolve({ data: [] }),
+    supabase.from("b2b_offers").select("id,base_price,min_qty,multiple,variant:b2b_variants(presentation,product:b2b_products(name,brand:b2b_brands(name)))").eq("distributor_id", orgId).eq("status", "publicada"),
+    supabase.rpc("b2b_distributor_proposals", { p_distributor: orgId }),
+  ]);
+  const offerOpts = (offers ?? []).map((o) => {
+    const v = o.variant as unknown as { presentation: string; product: { name: string; brand: { name: string } } };
+    return { id: o.id, label: `${v.product.brand.name} · ${v.product.name} · ${v.presentation}`, price: o.base_price, min_qty: o.min_qty, multiple: o.multiple };
+  }).sort((a, b) => a.label.localeCompare(b.label));
+  type P = { id: string; number: number; retailer: string; branch: string; status: string; note: string | null; created_at: string; seller: string | null; lines: number };
+  return (
+    <section className="space-y-4">
+      {canPropose
+        ? <ProposeOrder orgId={orgId} branches={(branches ?? []) as { branch_id: string; branch_name: string; city: string; trade_name: string }[]} offers={offerOpts} />
+        : <p className="text-sm text-ink-soft">Tu rol no puede tomar pedidos para clientes.</p>}
+      <h2 className="text-lg font-semibold">Propuestas enviadas</h2>
+      <ul className="divide-y divide-line rounded-card border border-line bg-card">
+        {((props ?? []) as P[]).map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+            <span><b>Propuesta {p.number}</b> · {p.retailer} · {p.branch} · {p.lines} productos{p.seller ? ` · por ${p.seller}` : ""} <span className="text-ink-soft">· {fmtDate(p.created_at)}</span>{p.note ? <span className="text-ink-soft"> · “{p.note}”</span> : null}</span>
+            <span className="flex items-center gap-2">
+              <span className={p.status === "aceptada" ? "text-ok" : p.status === "descartada" ? "text-ink-soft" : "text-warn"}>{PROPOSAL_LABEL[p.status] ?? p.status}</span>
+              {canPropose && p.status === "pendiente" && <RpcAction fn="b2b_dismiss_proposal" args={{ p_proposal: p.id }} label="Retirar" tone="bad" done="Retirada" />}
+            </span>
+          </li>
+        ))}
+        {(props ?? []).length === 0 && <li className="p-4 text-sm text-ink-soft">Todavía no enviaste propuestas.</li>}
+      </ul>
+    </section>
   );
 }
 
