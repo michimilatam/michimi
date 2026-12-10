@@ -17,7 +17,8 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Michimi usa tus fotos para que publiques tus productos.",
-        "NSCameraUsageDescription": "Michimi usa la cámara para que fotografíes tus productos."
+        "NSCameraUsageDescription": "Michimi usa la cámara para que fotografíes tus productos.",
+        "NSLocationWhenInUseUsageDescription": "Michimi usa tu ubicación para ubicar la sucursal de tu comercio y saber qué distribuidores te llegan."
       }
     },
     "android": {
@@ -30,17 +31,41 @@
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "www.michimi.com", "pathPrefix": "/publicacion" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "https",
+              "host": "www.michimi.com",
+              "pathPrefix": "/publicacion"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
-    "web": { "favicon": "./assets/favicon.png" },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
     "plugins": [
       "expo-router",
       "expo-web-browser",
-      ["expo-image-picker", { "photosPermission": "Michimi usa tus fotos para que publiques tus productos." }]
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Michimi usa tus fotos para que publiques tus productos."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Michimi usa tu ubicación para ubicar la sucursal de tu comercio y saber qué distribuidores te llegan."
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }
