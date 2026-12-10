@@ -163,7 +163,7 @@ async function Clientes({ orgId, canEdit }: { orgId: string; canEdit: boolean })
     <section className="space-y-3">
       <p className="text-sm text-ink-soft">Comercios que ya te compraron. Asignales segmento o grupo para darles precios especiales.</p>
       <ul className="divide-y divide-line rounded-card border border-line bg-card">
-        {((customers ?? []) as { retailer_id: string; trade_name: string; legal_name: string; ruc: string; ruc_dv: number; segment: string | null; group_id: string | null; blocked: boolean }[]).map((c) => (
+        {((customers ?? []) as { retailer_id: string; trade_name: string; legal_name: string; ruc: string | null; ruc_dv: number | null; ci: string | null; segment: string | null; group_id: string | null; blocked: boolean }[]).map((c) => (
           <CustomerRow key={c.retailer_id} orgId={orgId} c={c} groups={groups ?? []} canEdit={canEdit} />
         ))}
         {(customers ?? []).length === 0 && <li className="p-4 text-sm text-ink-soft">Todavía no tenés clientes en Michimi.</li>}

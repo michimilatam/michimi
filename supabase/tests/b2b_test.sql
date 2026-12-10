@@ -27,7 +27,8 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000f1','marca@ficticio.test'),
   ('00000000-0000-0000-0000-0000000000c1','despensa.a@ficticio.test'),
   ('00000000-0000-0000-0000-0000000000c2','despensa.b@ficticio.test'),
-  ('00000000-0000-0000-0000-0000000000c3','comprador.a1@ficticio.test');
+  ('00000000-0000-0000-0000-0000000000c3','comprador.a1@ficticio.test'),
+  ('00000000-0000-0000-0000-0000000000c4','kiosco.ci@ficticio.test');
 update profiles set is_admin = true where id = '00000000-0000-0000-0000-0000000000a0';
 
 -- RUC ficticios con su dígito verificador correcto
@@ -55,6 +56,21 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
 select b2b_register_org('distribuidor','Distribuidora C S.A. (ficticia)','Distri C','80000003',:dv3::smallint,'021000003','dc@ficticio.test') as org_dc \gset
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
 select b2b_register_org('fabricante','Fábrica Ficticia S.A.','Fábrica Ficticia','80000004',:dv4::smallint,'021000004','f@ficticio.test') as org_mk \gset
+
+-- ---------- Comercio con cédula en lugar de RUC ------------------------
+select test.throws($$select b2b_register_org('distribuidor','Distri sin RUC','Distri sin RUC',null,null,'021','x@x.test',null,'1234567')$$, 'RUC_FORMATO', 'distribuidor sin RUC no se registra con cédula');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c4';
+select test.throws($$select b2b_register_org('minorista','Kiosco','Kiosco',null,null,'0981','k@x.test','Kiosco',null)$$, 'CI_FORMATO', 'comercio sin RUC ni cédula se rechaza');
+select test.throws($$select b2b_register_org('minorista','Kiosco','Kiosco','',null,'0981','k@x.test','Kiosco','12.34')$$, 'CI_FORMATO', 'cédula mal escrita se rechaza');
+select b2b_register_org('minorista','Kiosco Ficticio','Kiosco Ficticio','',null,'0981000004','k@ficticio.test','Kiosco','3456789') as org_ci \gset
+select test.ok((select ruc is null and ruc_dv is null and ci = '3456789' and status = 'pendiente' from b2b_organizations where id = :'org_ci'), 'comercio registrado con cédula, pendiente');
+select test.throws($$select b2b_register_org('minorista','Otro','Otro',null,null,'0981','o@x.test','Kiosco','3456789')$$, 'CI_DUPLICADA', 'cédula duplicada se rechaza');
+select test.throws($$update b2b_organizations set ci = '9999999' where id = '$$ || :'org_ci' || $$'$$, 'CI_BLOQUEADA', 'el comercio no cambia su cédula');
+select test.throws($$update b2b_organizations set ci = null where id = '$$ || :'org_ci' || $$'$$, 'CI_BLOQUEADA', 'el comercio no borra su cédula');
+reset role;
+select test.throws($$update b2b_organizations set ci = null where id = '$$ || :'org_ci' || $$'$$, 'b2b_org_doc', 'un comercio no queda sin RUC ni cédula');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
 
 -- Un no operador no puede aprobar
 select test.throws($$select b2b_set_org_status('$$ || :'org_ra' || $$','aprobada')$$, 'NO_PERMITIDO', 'solo el operador aprueba');
@@ -183,6 +199,7 @@ select b2b_checkout('00000000-0000-0000-0000-0000000000a1', :'quote'::jsonb->>'h
 select test.ok((select count(*) = 3 from b2b_suborders where order_id = :'order_id'), 'QA-008 tres distribuidores generan tres subpedidos');
 select test.ok((select count(*) = 0 from b2b_cart_items where cart_id = '00000000-0000-0000-0000-0000000000ca'), 'el carrito queda vacío');
 select test.ok(b2b_checkout('00000000-0000-0000-0000-0000000000a1', 'cualquiera', 'k-1') = :'order_id', 'QA-015 la misma clave no duplica el pedido');
+select test.ok((select branch_snapshot->'retailer' ? 'ci' from b2b_orders where id = :'order_id'), 'el pedido guarda la cédula (o null) del comercio');
 select test.ok((select count(*) = 1 from b2b_orders), 'QA-015 sigue habiendo un solo pedido');
 select id as sub_a from b2b_suborders where order_id = :'order_id' and distributor_id = :'org_da' \gset
 select id as sub_b from b2b_suborders where order_id = :'order_id' and distributor_id = :'org_db' \gset

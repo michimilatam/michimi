@@ -52,6 +52,19 @@ export function parseRuc(input: string): { ruc: string; dv: number } | null {
   return rucCheckDigit(ruc) === dv ? { ruc, dv } : null;
 }
 
+/** Cédula de identidad paraguaya: solo números (se aceptan puntos), 5 a 9 dígitos, sin dígito verificador. */
+export function parseCi(input: string): string | null {
+  const ci = input.replace(/[.\s]/g, "").trim();
+  return /^\d{5,9}$/.test(ci) ? ci : null;
+}
+
+/** Documento con el que se registró la organización: "RUC 80012345-6" o "CI 1234567". */
+export function orgDocLabel(o: { ruc?: string | null; ruc_dv?: number | null; ci?: string | null }): string {
+  if (o.ruc) return `RUC ${o.ruc}-${o.ruc_dv ?? "?"}`;
+  if (o.ci) return `CI ${o.ci}`;
+  return "Sin documento";
+}
+
 // ---------- Subpedidos ---------------------------------------------------
 export type SuborderStatus =
   | "CREATED" | "SENT_TO_DISTRIBUTOR" | "ACCEPTED" | "PREPARING" | "READY_FOR_DISPATCH" | "DISPATCHED" | "IN_DELIVERY" | "DELIVERED"
@@ -310,6 +323,9 @@ export const B2B_ERRORS: Record<string, string> = {
   RUC_DV: "El dígito verificador no corresponde a ese RUC.",
   RUC_FORMATO: "Escribí el RUC sin puntos y el dígito verificador aparte.",
   RUC_DUPLICADO: "Ese RUC ya está registrado.",
+  CI_FORMATO: "Escribí la cédula solo con números (5 a 9 dígitos).",
+  CI_DUPLICADA: "Esa cédula ya está registrada como comercio.",
+  CI_BLOQUEADA: "La cédula solo la cambia Michimi. Escribinos si hay un error.",
   SUCURSAL_NO_LISTA: "La sucursal necesita la ubicación validada y el comercio aprobado para comprar.",
   CARRITO_VACIO: "El carrito está vacío.",
   CARRITO_CON_PROBLEMAS: "Hay productos con problemas en el carrito.",

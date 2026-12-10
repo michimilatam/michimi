@@ -32,6 +32,7 @@ Registro de decisiones del marketplace B2B multimarcas que vive dentro de Michim
 | D-13 | 2026-12-10 | Claude (propuesta) | La importación de ofertas se hace pegando columnas de Excel o CSV (código; precio; mínimo; múltiplo; stock; tu código) y usa el SKU maestro como clave estable. | Es idempotente: reimportar actualiza y no duplica (DST-010, §7.4). |
 | D-14 | 2026-12-10 | Claude (propuesta) | La consulta de RUC solo valida el dígito verificador (módulo 11). La verificación contra la DNIT la hace el operador a mano al aprobar. | El servicio REST de la DNIT pide suscripción y API Key, que hoy no tenemos. El adaptador queda pendiente (P-14). |
 | D-15 | 2026-12-10 | Claude (propuesta) | Avisos dentro de la plataforma (`b2b_notifications`) más push web con el `send_push` existente. | Cumple ORD-014 sin depender de WhatsApp. |
+| D-16 | 2026-12-10 | Responsable de producto | Un comercio (minorista) sin RUC se registra con su cédula (5 a 9 dígitos, sin dígito verificador). Distribuidoras y marcas siguen con RUC obligatorio. La cédula es única entre comercios y solo la cambia el operador. | Muchos comercios chicos no tienen RUC; migración `20261210030000_b2b_cedula.sql`. |
 
 ## Decisiones pendientes (§30 de la especificación)
 

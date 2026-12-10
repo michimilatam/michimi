@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { nextSteps, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
+import { nextSteps, orgDocLabel, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
 import { fmtDate, gs } from "@/lib/b2b";
 import { RpcAction } from "./RpcAction";
 import { DeclarePayment } from "./DeclarePayment";
@@ -9,7 +9,7 @@ export interface SuborderData {
   carrier: string | null; tracking_code: string | null; reject_reason: string | null; respond_by: string | null;
   seller_snapshot: { trade_name: string; legal_name: string; ruc: string; ruc_dv: number; phone?: string | null };
   conditions_snapshot: { payment_methods?: { kind: PaymentKind; instructions: string | null }[] };
-  branch_snapshot: { name: string; address: string; city: string; region: string; contact_name?: string | null; contact_phone?: string | null; delivery_notes?: string | null; lat?: number; lng?: number; retailer?: { trade_name: string; legal_name: string; ruc: string; ruc_dv: number } };
+  branch_snapshot: { name: string; address: string; city: string; region: string; contact_name?: string | null; contact_phone?: string | null; delivery_notes?: string | null; lat?: number; lng?: number; retailer?: { trade_name: string; legal_name: string; ruc: string | null; ruc_dv: number | null; ci?: string | null } };
   b2b_order_items: { id: string; qty: number; delivered_qty: number | null; unit_price: number; line_total: number; price_scope: string; snapshot: { product_name: string; presentation: string; brand: string; master_sku: string; distributor_sku?: string | null; barcode?: string | null } }[];
   b2b_suborder_history: { id: number; to_status: SuborderStatus; side: string; reason: string | null; at: string }[];
   b2b_payments: { id: string; amount: number; kind: PaymentKind; status: PaymentStatus; reference: string | null; declared_at: string; reject_reason: string | null }[];
@@ -34,7 +34,7 @@ export function SuborderCard({ s, side, canAct, canPay, children }: { s: Suborde
           <p className="text-xs text-ink-soft">
             {side === "minorista"
               ? `Vende y factura: ${s.seller_snapshot.legal_name} · RUC ${s.seller_snapshot.ruc}-${s.seller_snapshot.ruc_dv}`
-              : `${s.branch_snapshot.retailer?.legal_name ?? ""} · RUC ${s.branch_snapshot.retailer?.ruc}-${s.branch_snapshot.retailer?.ruc_dv}`}
+              : `${s.branch_snapshot.retailer?.legal_name ?? ""} · ${s.branch_snapshot.retailer ? orgDocLabel(s.branch_snapshot.retailer) : ""}`}
           </p>
         </div>
         <span className={`font-semibold ${TONE[s.status] ?? ""}`}>{SUBORDER_LABEL[s.status]}</span>
