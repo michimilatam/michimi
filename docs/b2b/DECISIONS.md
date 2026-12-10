@@ -50,7 +50,7 @@ Cada una está implementada con un valor por defecto conservador, fácil de camb
 | P-07 | ¿Quién factura la comisión y cuándo se liquida? | Liquidación mensual automática (día 1, pg_cron) por distribuidor; el operador carga el número de factura de Michimi y el cobro. Migración `20261210080000_b2b_liquidaciones.sql`. | Elegido por el responsable de producto (10-dic-2026). |
 | P-08 | ¿Crédito comercial? | Es un medio de pago más, que configura el distribuidor. El riesgo es del distribuidor. | Mantener. |
 | P-09 | ¿Qué campos importan los distribuidores? | Ofertas: precio de lista, mínimo, múltiplo, stock y código propio. Precios especiales: para (RUC/cédula, grupo, segmento o todos), producto o categoría, precio fijo o descuento, desde, hasta y nota; reimportar actualiza. | Mantener. |
-| P-10 | ¿Exactitud geográfica para activar una sucursal? | GPS del celular más la validación del operador. | Validar automáticamente cuando el punto cae dentro del polígono del departamento declarado. |
+| P-10 | ¿Exactitud geográfica para activar una sucursal? | Automática si el GPS cae dentro del departamento declarado (límites ADM1 de geoBoundaries, fuente DGEEC 2012, CC BY 4.0, simplificados a ~110 m). Si no coincide o cae fuera, la valida el operador con el motivo a la vista. Migraciones `20261210100000_b2b_limites_departamentos.sql` y `20261210110000_b2b_ubicacion_auto.sql`. | Elegido por el responsable de producto (10-dic-2026). |
 | P-11 | ¿Territorios superpuestos o de frontera? | Se resuelven con excepciones que aprueba el operador. | Mantener. |
 | P-12 | ¿Qué pasa si vence un acuerdo con un pedido pendiente de aceptación? | El pedido conserva su distribuidor y el distribuidor puede aceptarlo igual (QA-016). | Mantener. |
 | P-13 | ¿Canales de notificación del MVP? | Dentro de la plataforma, push web y email (Resend): pedido nuevo y cancelaciones al distribuidor; aceptado, rechazado, despachado, entrega fallida y devuelto al comercio; aprobación, rechazo o suspensión a los dueños. Migración `20261210040000_b2b_emails.sql`. | Mantener. Sumar WhatsApp cuando haya presupuesto. |
@@ -63,6 +63,6 @@ Cada una está implementada con un valor por defecto conservador, fácil de camb
 ## Fuera de esta primera entrega
 
 - Aplicación móvil para vendedores de distribuidores (§4.2). Hoy la web es mobile-first y alcanza para el piloto.
-- Carga de polígonos y distritos oficiales. Mapa de cobertura del backoffice.
+- Polígonos de distritos (hoy solo departamentos). Mapa de cobertura del backoffice.
 - Adaptadores de la DNIT (RUC) y SIFEN, conectores con ERP y pasarela de pagos.
 - Revisión legal y tributaria paraguaya de contratos, términos y política de privacidad (§20).

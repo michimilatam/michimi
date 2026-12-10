@@ -12,7 +12,7 @@ export async function Mayoristas() {
   const supabase = await supabaseServer();
   const [orgs, branches, brands, proposed, dists, terr, ags, cov, rules, orders, stmts, late] = await Promise.all([
     supabase.from("b2b_organizations").select("id,kind,legal_name,trade_name,ruc,ruc_dv,ci,ruc_status,phone,email,status,created_at").in("status", ["pendiente"]).order("created_at"),
-    supabase.from("b2b_branches").select("id,name,address,city,region,lat,lng,created_at,org:b2b_organizations(trade_name,status)").is("location_verified_at", null).not("lat", "is", null).order("created_at"),
+    supabase.from("b2b_branches").select("id,name,address,city,region,lat,lng,created_at,location_check,org:b2b_organizations(trade_name,status)").is("location_verified_at", null).not("lat", "is", null).order("created_at"),
     supabase.from("b2b_brands").select("id,name,status").order("name"),
     supabase.from("b2b_products").select("id,name,status,brand:b2b_brands(name)").eq("status", "propuesto").limit(100),
     supabase.rpc("b2b_distributors_directory"),
@@ -68,11 +68,14 @@ export async function Mayoristas() {
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Ubicaciones por validar ({branches.data?.length ?? 0})</h2>
+        <p className="text-sm text-ink-soft">Las que caen dentro del departamento declarado se validan solas. Acá quedan las dudosas.</p>
         <ul className="divide-y divide-line rounded-card border border-line bg-card">
           {(branches.data ?? []).map((b) => (
             <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
               <span><b>{(b.org as unknown as { trade_name: string }).trade_name}</b> · {b.name} · {b.address}, {b.city} ({b.region}) ·{" "}
-                <a className="underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${b.lat}&mlon=${b.lng}#map=18/${b.lat}/${b.lng}`}>ver punto en el mapa</a></span>
+                <a className="underline" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${b.lat}&mlon=${b.lng}#map=18/${b.lat}/${b.lng}`}>ver punto en el mapa</a>
+                {b.location_check === "otro_departamento" && <span className="text-warn"> · el GPS cae en otro departamento</span>}
+                {b.location_check === "sin_limite" && <span className="text-warn"> · el GPS cae fuera de los límites cargados</span>}</span>
               <RpcAction fn="b2b_verify_branch_location" args={{ p_branch: b.id }} label="Validar ubicación" tone="primary" done="Validada" />
             </li>
           ))}
