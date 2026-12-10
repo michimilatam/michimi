@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { b2bErrorMessage, orgDocLabel, parseMoney, PAYMENT_KIND_LABEL, type PaymentKind } from "@michimi/core";
+import { b2bErrorMessage, orgDocLabel, parseMoney, parsePriceImportLine, priceRuleKey, type PriceImportContext, PAYMENT_KIND_LABEL, type PaymentKind } from "@michimi/core";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { gs } from "@/lib/b2b";
 
@@ -134,6 +134,55 @@ export function ImportOffers({ orgId }: { orgId: string }) {
       <h2 className="font-semibold">Importar desde Excel o CSV</h2>
       <p className="text-sm text-ink-soft">Copiá las columnas desde Excel y pegalas: <b>código (SKU maestro o código de barras); precio; mínimo; múltiplo; stock; tu código</b>. Solo código y precio son obligatorios.</p>
       <textarea name="csv" rows={6} className="field h-auto py-2 font-mono text-sm" placeholder={"7840000000001;125.000;1;1;50;A-001"} />
+      <div className="flex gap-2"><button disabled={busy} className="btn-primary">{busy ? "Importando…" : "Importar"}</button><button type="button" onClick={() => setOpen(false)} className="btn-ghost">Cerrar</button></div>
+      {report.length > 0 && <ul className="text-sm">{report.map((r, i) => <li key={i} className={i === 0 ? "font-semibold" : "text-bad"}>{r}</li>)}</ul>}
+    </form>
+  );
+}
+
+/**
+ * Precios especiales por planilla (P-09): "para; producto; precio o descuento; desde; hasta; nota".
+ * Reimportar la misma regla (para quién, sobre qué, tipo y desde) actualiza el valor y la fecha en vez de duplicarla.
+ */
+export function ImportPriceRules({ orgId, ctx }: { orgId: string; ctx: PriceImportContext }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [report, setReport] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  async function run(text: string) {
+    setBusy(true);
+    const sb = supabaseBrowser();
+    const rows = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).filter((l) => !/^para[;\t]/i.test(l));
+    const { data: existing } = await sb.from("b2b_price_rules").select("id,scope,retailer_id,group_id,segment,offer_id,category,kind,min_qty").eq("distributor_id", orgId).eq("active", true);
+    const byKey = new Map((existing ?? []).map((r) => [priceRuleKey(r), r.id as string]));
+    const out: string[] = [];
+    let created = 0, updated = 0;
+    for (const [i, line] of rows.entries()) {
+      const r = parsePriceImportLine(line, ctx);
+      if (typeof r === "string") { out.push(`Fila ${i + 1}: ${r}.`); continue; }
+      const id = byKey.get(priceRuleKey(r));
+      const { error } = id
+        ? await sb.from("b2b_price_rules").update({ value: r.value, ends_at: r.ends_at, label: r.label }).eq("id", id)
+        : await sb.from("b2b_price_rules").insert({ distributor_id: orgId, ...r });
+      if (error) out.push(`Fila ${i + 1}: ${b2bErrorMessage(error.message)}`);
+      else if (id) updated++;
+      else { created++; byKey.set(priceRuleKey(r), "nueva"); }
+    }
+    out.unshift(`${created} reglas nuevas y ${updated} actualizadas, de ${rows.length} filas.`);
+    setReport(out); setBusy(false);
+    router.refresh();
+  }
+  if (!open) return <button onClick={() => setOpen(true)} className="btn-ghost h-10 px-4 text-sm">Importar precios desde planilla</button>;
+  return (
+    <form className="space-y-2 rounded-card border border-line bg-card p-4" onSubmit={(e) => { e.preventDefault(); run(String(new FormData(e.currentTarget).get("csv") ?? "")); }}>
+      <h2 className="font-semibold">Importar precios especiales desde Excel o CSV</h2>
+      <p className="text-sm text-ink-soft">Copiá las columnas desde Excel y pegalas: <b>para; producto; precio o descuento; desde (unidades); hasta (dd/mm/aaaa); nota</b>.</p>
+      <ul className="list-disc pl-5 text-sm text-ink-soft">
+        <li><b>Para:</b> RUC o cédula del cliente, <i>grupo Nombre</i>, <i>segmento nombre</i> o <i>todos</i>.</li>
+        <li><b>Producto:</b> SKU maestro o código de barras, <i>categoría Nombre</i>, o vacío para todo el catálogo.</li>
+        <li><b>Precio o descuento:</b> <i>10%</i>, <i>-5.000</i> (descuento en ₲) o <i>125.000</i> (precio fijo, solo con producto).</li>
+      </ul>
+      <textarea name="csv" rows={6} className="field h-auto py-2 font-mono text-sm" placeholder={"80012345-6;7840000000001;125.000;6;31/12/2026;Navidad\ngrupo Despensas grandes;categoría Bebidas;5%"} />
       <div className="flex gap-2"><button disabled={busy} className="btn-primary">{busy ? "Importando…" : "Importar"}</button><button type="button" onClick={() => setOpen(false)} className="btn-ghost">Cerrar</button></div>
       {report.length > 0 && <ul className="text-sm">{report.map((r, i) => <li key={i} className={i === 0 ? "font-semibold" : "text-bad"}>{r}</li>)}</ul>}
     </form>

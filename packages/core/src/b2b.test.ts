@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  b2bErrorMessage, commission, nextSteps, orgDocLabel, orderStatusFrom, parseCi, parseRuc, qtyProblems, resolvePrice, roundQty, rucCheckDigit,
+  b2bErrorMessage, commission, nextSteps, orgDocLabel, orderStatusFrom, parseCi, parsePriceImportLine, parseRuc, priceRuleKey, qtyProblems, resolvePrice, roundQty, rucCheckDigit,
   splitByDistributor, SUBORDER_TRANSITIONS, type PriceContext, type PriceRule,
 } from "./b2b";
 
@@ -140,5 +140,37 @@ describe("cédula", () => {
   it("muestra RUC si hay, si no la cédula", () => {
     expect(orgDocLabel({ ruc: "1234567", ruc_dv: 1, ci: null })).toBe("RUC 1234567-1");
     expect(orgDocLabel({ ruc: null, ci: "3456789" })).toBe("CI 3456789");
+  });
+});
+
+describe("importación de precios especiales", () => {
+  const ctx = {
+    customers: [{ retailer_id: "r1", ruc: "1234567", ci: null }, { retailer_id: "r2", ruc: null, ci: "3456789" }],
+    groups: [{ id: "g1", name: "Despensas grandes" }],
+    offers: [{ id: "o1", sku: "MF-001", barcode: "7840000000001" }],
+    categories: [{ slug: "bebidas", label: "Bebidas" }],
+  };
+  it("lee cliente por RUC con DV, precio fijo y fecha", () => {
+    expect(parsePriceImportLine("1234567-1;7840000000001;125.000;6;31/12/2026;Navidad", ctx)).toMatchObject({
+      scope: "cliente", retailer_id: "r1", offer_id: "o1", kind: "precio_fijo", value: 125000, min_qty: 6, label: "Navidad",
+    });
+  });
+  it("lee cliente por cédula, grupo, segmento y todos", () => {
+    expect(parsePriceImportLine("3.456.789;;10%", ctx)).toMatchObject({ scope: "cliente", retailer_id: "r2", kind: "descuento_pct", value: 1000 });
+    expect(parsePriceImportLine("grupo despensas grandes;categoría bebidas;-5.000", ctx)).toMatchObject({ scope: "grupo", group_id: "g1", category: "bebidas", kind: "descuento_monto", value: 5000 });
+    expect(parsePriceImportLine("segmento kioscos;MF-001;5%", ctx)).toMatchObject({ scope: "segmento", segment: "kioscos" });
+    expect(parsePriceImportLine("todos;;3,5%", ctx)).toMatchObject({ scope: "todos", value: 350 });
+  });
+  it("explica cada error", () => {
+    expect(parsePriceImportLine("999999;;10%", ctx)).toMatch(/no es un cliente/);
+    expect(parsePriceImportLine("todos;;125.000", ctx)).toMatch(/necesita un producto/);
+    expect(parsePriceImportLine("todos;XX;10%", ctx)).toMatch(/no está entre tus ofertas/);
+    expect(parsePriceImportLine("todos;;95%", ctx)).toMatch(/entre 0 y 90/);
+    expect(parsePriceImportLine("todos;;10%;;2026-12-31", ctx)).toMatch(/dd\/mm\/aaaa/);
+  });
+  it("la clave ignora valor y fechas", () => {
+    const a = parsePriceImportLine("todos;;10%", ctx);
+    const b = parsePriceImportLine("todos;;20%;;31/12/2026", ctx);
+    expect(typeof a !== "string" && typeof b !== "string" && priceRuleKey(a) === priceRuleKey(b)).toBe(true);
   });
 });
