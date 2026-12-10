@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { b2bErrorMessage, nextSteps, orgDocLabel, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
+import { b2bErrorMessage, nextSteps, orgDocLabel, parseMoney, returnDeadline, RETURN_HOURS, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
 import { supabase } from "@/lib/supabase";
 import { fmtDate, gs, type Branch } from "@/lib/b2b";
 import { c, s } from "@/lib/theme";
@@ -74,10 +74,10 @@ export interface SuborderData {
   conditions_snapshot: { payment_methods?: { kind: PaymentKind; instructions: string | null }[] };
   branch_snapshot: { name: string; address: string; city: string; region: string; contact_name?: string | null; contact_phone?: string | null; delivery_notes?: string | null; retailer?: { trade_name: string; legal_name: string; ruc: string | null; ruc_dv: number | null; ci?: string | null } };
   b2b_order_items: { id: string; qty: number; delivered_qty: number | null; return_qty: number | null; returned_qty: number | null; unit_price: number; line_total: number; snapshot: { product_name: string; presentation: string; brand: string } }[];
-  b2b_payments: { id: string; amount: number; kind: PaymentKind; status: PaymentStatus; reference: string | null }[];
+  b2b_payments: { id: string; amount: number; kind: PaymentKind; status: PaymentStatus; reference: string | null; reject_reason: string | null }[];
 }
 
-export const SUBORDER_SELECT = "id,status,delivery_fee,total,estimated_delivery,carrier,tracking_code,reject_reason,respond_by,delivered_at,seller_snapshot,conditions_snapshot,branch_snapshot,b2b_order_items(id,qty,delivered_qty,return_qty,returned_qty,unit_price,line_total,snapshot),b2b_payments(id,amount,kind,status,reference)";
+export const SUBORDER_SELECT = "id,status,delivery_fee,total,estimated_delivery,carrier,tracking_code,reject_reason,respond_by,delivered_at,seller_snapshot,conditions_snapshot,branch_snapshot,b2b_order_items(id,qty,delivered_qty,return_qty,returned_qty,unit_price,line_total,snapshot),b2b_payments(id,amount,kind,status,reference,reject_reason)";
 
 const TONE: Partial<Record<SuborderStatus, string>> = { REJECTED: c.bad, CANCELLED: c.bad, DELIVERY_FAILED: c.bad, DELIVERED: c.ok, RETURNED: c.warn, PARTIALLY_DELIVERED: c.warn };
 
@@ -85,7 +85,7 @@ const TONE: Partial<Record<SuborderStatus, string>> = { REJECTED: c.bad, CANCELL
  * Un subpedido en la app. Los cambios de estado simples van acá; entrega parcial, devoluciones,
  * pagos, facturas y datos de envío siguen en la web (se avisa con el texto del pie).
  */
-export function SuborderView({ sub, side, canAct, onChange }: { sub: SuborderData; side: Side; canAct: boolean; onChange: () => void }) {
+export function SuborderView({ sub, side, canAct, canPay, onChange }: { sub: SuborderData; side: Side; canAct: boolean; canPay: boolean; onChange: () => void }) {
   const steps = (canAct ? nextSteps(sub.status, side) : []).filter((t) => !(side === "distribuidor" && t.to === "PARTIALLY_DELIVERED") && !(side === "minorista" && t.to === "RETURN_REQUESTED"));
   const verified = sub.b2b_payments.filter((p) => p.status === "VERIFIED").reduce((t, p) => t + p.amount, 0);
   const r = sub.branch_snapshot.retailer;
@@ -127,7 +127,24 @@ export function SuborderView({ sub, side, canAct, onChange }: { sub: SuborderDat
       {side === "minorista" && (sub.conditions_snapshot.payment_methods ?? []).length > 0 && (
         <Text style={s.soft}>Pagás directo a {sub.seller_snapshot.trade_name}: {(sub.conditions_snapshot.payment_methods ?? []).map((m) => `${PAYMENT_KIND_LABEL[m.kind]}${m.instructions ? ` (${m.instructions})` : ""}`).join(", ")}.</Text>
       )}
-      {sub.b2b_payments.map((p) => <Text key={p.id} style={s.soft}>{gs(p.amount)} · {PAYMENT_KIND_LABEL[p.kind]}{p.reference ? ` · ${p.reference}` : ""} · {PAYMENT_STATUS_LABEL[p.status]}</Text>)}
+      <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8, gap: 6 }}>
+        <Text style={{ fontWeight: "600" }}>Pagos (directo a {sub.seller_snapshot.trade_name})</Text>
+        {sub.b2b_payments.length === 0 && <Text style={s.soft}>Todavía no hay pagos informados.</Text>}
+        {sub.b2b_payments.map((p) => (
+          <View key={p.id} style={{ gap: 6 }}>
+            <Text style={s.body}>{gs(p.amount)} · {PAYMENT_KIND_LABEL[p.kind]}{p.reference ? ` · ${p.reference}` : ""} <Text style={s.soft}>· {PAYMENT_STATUS_LABEL[p.status]}{p.reject_reason ? ` (${p.reject_reason})` : ""}</Text></Text>
+            {side === "distribuidor" && canPay && ["DECLARED", "PROOF_RECEIVED"].includes(p.status) && (
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flex: 1 }}><RpcButton fn="b2b_review_payment" args={{ p_payment: p.id, p_status: "VERIFIED" }} label="Verificar" tone="primary" onDone={onChange} /></View>
+                <View style={{ flex: 1 }}><RpcButton fn="b2b_review_payment" args={{ p_payment: p.id, p_status: "REJECTED" }} label="Rechazar" reasonArg="p_reason" tone="bad" onDone={onChange} /></View>
+              </View>
+            )}
+          </View>
+        ))}
+        {side === "minorista" && canPay && !["REJECTED", "CANCELLED", "CREATED"].includes(sub.status) && (
+          <DeclarePayment suborderId={sub.id} pending={Math.max(sub.total - verified, 0)} methods={(sub.conditions_snapshot.payment_methods ?? []).map((m) => m.kind)} onDone={onChange} />
+        )}
+      </View>
       {steps.length > 0 && (
         <View style={{ gap: 8 }}>
           {steps.map((t) => (
@@ -137,9 +154,11 @@ export function SuborderView({ sub, side, canAct, onChange }: { sub: SuborderDat
           ))}
         </View>
       )}
-      <Text style={[s.soft, { fontSize: 12 }]}>
-        {side === "minorista" ? "Declarar pagos y pedir devoluciones: desde michimi.com." : "Entrega parcial, datos de envío, verificar pagos y facturas: desde michimi.com."}
-      </Text>
+      {side === "minorista" && canAct && (sub.status === "DELIVERED" || sub.status === "PARTIALLY_DELIVERED") && sub.delivered_at && returnDeadline(sub.delivered_at) > new Date() && (
+        <RequestReturn suborderId={sub.id} deadline={returnDeadline(sub.delivered_at).toISOString()} onDone={onChange}
+          items={sub.b2b_order_items.map((i) => ({ id: i.id, label: `${i.snapshot.product_name} · ${i.snapshot.presentation}`, max: i.delivered_qty ?? i.qty }))} />
+      )}
+      {side === "distribuidor" && <Text style={[s.soft, { fontSize: 12 }]}>Entrega parcial, datos de envío y facturas: desde michimi.com.</Text>}
     </View>
   );
 }
@@ -149,6 +168,81 @@ function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
     <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
       <Text style={bold ? { fontWeight: "700" } : s.soft}>{k}</Text>
       <Text style={[{ fontVariant: ["tabular-nums"] }, bold && { fontWeight: "700" }]}>{v}</Text>
+    </View>
+  );
+}
+
+/** El comercio informa un pago hecho directo a la distribuidora; queda "sin verificar" hasta que ella lo confirme. */
+function DeclarePayment({ suborderId, pending, methods, onDone }: { suborderId: string; pending: number; methods: PaymentKind[]; onDone: () => void }) {
+  const kinds = methods.length ? methods : (Object.keys(PAYMENT_KIND_LABEL) as PaymentKind[]);
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(pending ? pending.toLocaleString("es-PY") : "");
+  const [kind, setKind] = useState<PaymentKind>(kinds[0]!);
+  const [ref, setRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) return <Pressable onPress={() => setOpen(true)} style={[s.btn, s.btnGhost, { height: 42 }]}><Text style={[s.btnText, { fontSize: 15 }]}>Informar un pago</Text></Pressable>;
+  async function send() {
+    const m = parseMoney(amount, "PYG");
+    if (!m || m.amount <= 0) return setError("Escribí el monto.");
+    setBusy(true); setError(null);
+    const { error } = await supabase.rpc("b2b_declare_payment", { p_suborder: suborderId, p_amount: m.amount, p_kind: kind, p_reference: ref || null, p_proof_path: null });
+    setBusy(false);
+    if (error) return setError(b2bErrorMessage(error.message));
+    setOpen(false); onDone();
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={s.soft}>Pagaste directo a la distribuidora: contale cuánto y cómo para que lo verifique.</Text>
+      <TextInput value={amount} onChangeText={setAmount} keyboardType="number-pad" placeholder="Monto (₲)" style={s.field} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {kinds.map((k) => (
+          <Pressable key={k} onPress={() => setKind(k)} style={[{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }, k === kind ? { backgroundColor: c.ink, borderColor: c.ink } : { borderColor: c.line }]}>
+            <Text style={{ color: k === kind ? "#fff" : c.ink }}>{PAYMENT_KIND_LABEL[k]}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <TextInput value={ref} onChangeText={setRef} placeholder="Referencia (n.º de transferencia)" style={s.field} />
+      {error && <Text style={s.error}>{error}</Text>}
+      <Pressable onPress={send} disabled={busy} style={[s.btn, s.btnPrimary, { height: 42, opacity: busy ? 0.7 : 1 }]}><Text style={s.btnText}>{busy ? "…" : "Informar pago"}</Text></Pressable>
+    </View>
+  );
+}
+
+/** Devolución por producto dentro del plazo desde la entrega (P-04). */
+function RequestReturn({ suborderId, deadline, items, onDone }: { suborderId: string; deadline: string; items: { id: string; label: string; max: number }[]; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const lines = Object.entries(qty).filter(([, q]) => q > 0).map(([item_id, q]) => ({ item_id, qty: q }));
+  if (!open) return (
+    <View style={{ gap: 4 }}>
+      <Pressable onPress={() => setOpen(true)} style={[s.btn, s.btnGhost, { height: 42 }]}><Text style={[s.btnText, { fontSize: 15 }]}>Pedir devolución</Text></Pressable>
+      <Text style={[s.soft, { fontSize: 12 }]}>Tenés hasta el {fmtDate(deadline)} ({RETURN_HOURS} h desde la entrega).</Text>
+    </View>
+  );
+  async function send() {
+    setBusy(true); setError(null);
+    const { error } = await supabase.rpc("b2b_request_return", { p_suborder: suborderId, p_lines: lines, p_reason: reason });
+    setBusy(false);
+    if (error) return setError(b2bErrorMessage(error.message));
+    setOpen(false); onDone();
+  }
+  return (
+    <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 8 }}>
+      <Text style={{ fontWeight: "600" }}>¿Qué devolvés?</Text>
+      {items.map((i) => (
+        <View key={i.id} style={{ gap: 4 }}>
+          <Text style={s.body}>{i.label} <Text style={s.soft}>(recibiste {i.max})</Text></Text>
+          <Stepper value={qty[i.id] ?? 0} min={0} step={1} onChange={(v) => setQty({ ...qty, [i.id]: Math.min(i.max, v) })} />
+        </View>
+      ))}
+      <TextInput value={reason} onChangeText={setReason} placeholder="Motivo: dañado, vencido, faltante…" style={s.field} />
+      {error && <Text style={s.error}>{error}</Text>}
+      <Pressable onPress={send} disabled={busy || lines.length === 0 || !reason.trim()} style={[s.btn, s.btnPrimary, { height: 42, opacity: busy || lines.length === 0 || !reason.trim() ? 0.6 : 1 }]}><Text style={s.btnText}>{busy ? "Enviando…" : "Pedir devolución"}</Text></Pressable>
+      <Pressable onPress={() => setOpen(false)}><Text style={[s.soft, { textAlign: "center", textDecorationLine: "underline" }]}>Cancelar</Text></Pressable>
     </View>
   );
 }

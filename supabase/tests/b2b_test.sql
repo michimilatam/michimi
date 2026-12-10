@@ -20,9 +20,14 @@ grant execute on all functions in schema test to anon, authenticated;
 
 -- Emails: la "API de Resend" del test solo anota a quién y qué se mandaría.
 create table test.mails (to_ text, subject text);
+create table test.pushes (to_ text, title text, body text, url text);
+grant insert on test.pushes to anon, authenticated;
 insert into vault.secrets values ('resend_api_key', 'clave-ficticia');
 create or replace function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb, headers jsonb default '{}'::jsonb, timeout_milliseconds int default 1000)
-returns bigint language sql as $$ insert into test.mails values (body->'to'->>0, body->>'subject'); select 1::bigint $$;
+returns bigint language sql as $$
+  insert into test.mails select body->'to'->>0, body->>'subject' where url not like 'https://exp.host/%';
+  insert into test.pushes select m->>'to', m->>'title', m->>'body', m->'data'->>'url' from jsonb_array_elements(case when url like 'https://exp.host/%' then body else '[]' end) m;
+  select 1::bigint $$;
 grant insert on test.mails to anon, authenticated;
 
 -- ---------- Usuarios ficticios --------------------------------------
@@ -57,6 +62,10 @@ select test.ok((select status = 'pendiente' from b2b_organizations where id = :'
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c2';
 select b2b_register_org('minorista','Despensa B S.R.L. (ficticia)','Despensa B','2345678',:dv6::smallint,'0981000002','b@ficticio.test','copetin') as org_rb \gset
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+-- Push en la app: el celular de Distri A queda registrado; un token mal formado se rechaza.
+select register_push_device('ExponentPushToken[dist-a-celu]', 'android');
+select test.throws($$select register_push_device('cualquier-cosa', 'android')$$, 'push_devices_token_check', 'token push inválido se rechaza');
+select test.ok((select count(*) = 1 from push_devices), 'cada uno ve solo sus celulares');
 select b2b_register_org('distribuidor','Distribuidora A S.A. (ficticia)','Distri A','80000001',:dv1::smallint,'021000001','da@ficticio.test') as org_da \gset
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
 select b2b_register_org('distribuidor','Distribuidora B S.A. (ficticia)','Distri B','80000002',:dv2::smallint,'021000002','db@ficticio.test') as org_db \gset
@@ -234,6 +243,8 @@ reset role;
 select test.ok((select stock_qty = 76 from b2b_offers where id = '00000000-0000-0000-0000-0000000000f3'), 'el stock declarado se descuenta');
 select test.ok((select count(*) = 1 from test.mails where to_ = 'dist.a@ficticio.test' and subject like 'Nuevo pedido%'), 'el distribuidor recibe un email por pedido nuevo');
 select test.ok((select count(*) = 3 from test.mails where subject like 'Nuevo pedido%'), 'un email por distribuidor, sin duplicar por la clave repetida');
+select test.ok((select count(*) >= 1 from test.pushes where to_ = 'ExponentPushToken[dist-a-celu]' and title like 'Nuevo pedido%' and url like '/mayoristas/%'), 'push al celular de la distribuidora por pedido nuevo');
+select test.ok((select count(*) = 0 from test.pushes where title ~ '[A-Z]{4,}_?[A-Z]*$' or body ~ 'SENT_TO_DISTRIBUTOR|ACCEPTED|DISPATCHED'), 'los avisos no muestran códigos de estado en inglés');
 select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@ficticio.test' and subject like '%ya está aprobada%'), 'el comercio recibe el email de aprobación');
 select test.ok((select count(*) = 0 from test.mails where to_ = 'comprador.a1@ficticio.test' and subject like '%aprobada%'), 'el comprador de sucursal no recibe el email del dueño');
 -- ---------- P-16: cobertura agregada para la marca ----------------------
