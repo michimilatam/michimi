@@ -345,6 +345,32 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
 select b2b_suborder_transition(:'sub_a', 'RETURNED');
 select test.ok((select sum(amount) = 0 and count(*) = 2 from b2b_commission_records where suborder_id = :'sub_a'), 'FIN-009 la devolución genera un reverso, no un borrado');
 
+-- ---------- P-04: devolución por línea con plazo -------------------------
+reset role;
+select id as item_c from b2b_order_items where suborder_id = :'sub_c' limit 1 \gset
+select test.ok((select status = 'PARTIALLY_DELIVERED' and delivered_at is not null from b2b_suborders where id = :'sub_c'), 'la entrega guarda la fecha');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select test.throws($$update b2b_suborders set delivered_at = now() where id = '$$ || :'sub_c' || $$'$$, 'USAR_TRANSICION', 'la fecha de entrega no se cambia a mano');
+reset role;
+update b2b_suborders set delivered_at = now() - interval '49 hours' where id = :'sub_c';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.throws($$select b2b_request_return('$$ || :'sub_c' || $$','[{"item_id":"$$ || :'item_c' || $$","qty":6}]','Vencido (ficticio)')$$, 'PLAZO_DEVOLUCION', 'pasadas las 48 h no se pide devolución');
+reset role;
+update b2b_suborders set delivered_at = now() where id = :'sub_c';
+set role authenticated;
+select test.throws($$select b2b_request_return('$$ || :'sub_c' || $$','[{"item_id":"$$ || :'item_c' || $$","qty":19}]','Dañado (ficticio)')$$, 'DEVOLUCION_EXCEDE', 'no se devuelve más de lo recibido');
+select test.throws($$select b2b_request_return('$$ || :'sub_c' || $$','[]','Dañado (ficticio)')$$, 'DEVOLUCION_VACIA', 'devolución sin productos');
+select test.throws($$select b2b_request_return('$$ || :'sub_c' || $$','[{"item_id":"$$ || :'item_c' || $$","qty":6}]','')$$, 'MOTIVO_REQUERIDO', 'la devolución pide motivo');
+select b2b_request_return(:'sub_c', ('[{"item_id":"' || :'item_c' || '","qty":6}]')::jsonb, 'Seis unidades dañadas (ficticio)');
+select test.ok((select status = 'RETURN_REQUESTED' from b2b_suborders where id = :'sub_c'), 'el subpedido queda con devolución pedida');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select b2b_suborder_transition(:'sub_c', 'RETURNED');
+select test.ok((select returned_qty = 6 from b2b_order_items where id = :'item_c'), 'se registra lo devuelto por línea');
+select test.ok((select amount = -1080 and base_amount = -54000 from b2b_commission_records where suborder_id = :'sub_c' and kind = 'reverso'), 'la comisión se revierte solo por lo devuelto (6 × 9.000 × 2 %)');
+select test.ok((select sum(amount) = 2160 from b2b_commission_records where suborder_id = :'sub_c'), 'queda la comisión de lo que se quedó el comercio');
+
 -- ---------- Auditoría y anónimos ----------------------------------------
 select test.ok((select count(*) = 0 from b2b_audit), 'la auditoría solo la lee el operador');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a0';

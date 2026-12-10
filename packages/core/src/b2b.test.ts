@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  b2bErrorMessage, commission, nextSteps, orgDocLabel, orderStatusFrom, parseCi, parsePriceImportLine, parseRuc, priceRuleKey, qtyProblems, resolvePrice, roundQty, rucCheckDigit,
+  b2bErrorMessage, commission, nextSteps, orgDocLabel, orderStatusFrom, parseCi, parsePriceImportLine, parseRuc, priceRuleKey, returnDeadline, qtyProblems, resolvePrice, roundQty, rucCheckDigit,
   splitByDistributor, SUBORDER_TRANSITIONS, type PriceContext, type PriceRule,
 } from "./b2b";
 
@@ -172,5 +172,11 @@ describe("importación de precios especiales", () => {
     const a = parsePriceImportLine("todos;;10%", ctx);
     const b = parsePriceImportLine("todos;;20%;;31/12/2026", ctx);
     expect(typeof a !== "string" && typeof b !== "string" && priceRuleKey(a) === priceRuleKey(b)).toBe(true);
+  });
+});
+
+describe("plazo de devolución", () => {
+  it("vence 48 h después de la entrega", () => {
+    expect(returnDeadline("2026-12-10T12:00:00Z").toISOString()).toBe("2026-12-12T12:00:00.000Z");
   });
 });

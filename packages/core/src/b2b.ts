@@ -145,6 +145,12 @@ export function nextSteps(from: SuborderStatus, side: Side): Transition[] {
   return SUBORDER_TRANSITIONS.filter((t) => t.from === from && t.side === side);
 }
 
+/** Plazo para pedir una devolución desde la entrega (igual que b2b_return_hours en la base). */
+export const RETURN_HOURS = 48;
+export function returnDeadline(deliveredAt: string | Date): Date {
+  return new Date(new Date(deliveredAt).getTime() + RETURN_HOURS * 36e5);
+}
+
 const DEAD: SuborderStatus[] = ["REJECTED", "CANCELLED"];
 const RESOLVED: SuborderStatus[] = ["REJECTED", "CANCELLED", "DELIVERED", "PARTIALLY_DELIVERED", "RETURNED"];
 const ATTENTION: SuborderStatus[] = ["DELIVERY_FAILED", "RETURN_REQUESTED"];
@@ -338,6 +344,9 @@ export const B2B_ERRORS: Record<string, string> = {
   OFERTA_AJENA: "Hay productos que no son ofertas tuyas o cantidades inválidas.",
   PROPUESTA_VACIA: "Elegí al menos un producto.",
   PROPUESTA_CERRADA: "Esa propuesta ya se usó o se descartó.",
+  PLAZO_DEVOLUCION: "Pasó el plazo de 48 horas desde la entrega para pedir la devolución.",
+  DEVOLUCION_EXCEDE: "No podés devolver más de lo que recibiste.",
+  DEVOLUCION_VACIA: "Elegí al menos un producto para devolver.",
 };
 
 export function b2bErrorMessage(raw: string | undefined | null): string {

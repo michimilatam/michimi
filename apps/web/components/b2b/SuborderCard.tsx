@@ -1,22 +1,23 @@
 import Link from "next/link";
-import { nextSteps, orgDocLabel, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
+import { nextSteps, orgDocLabel, returnDeadline, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
 import { fmtDate, gs } from "@/lib/b2b";
 import { RpcAction } from "./RpcAction";
 import { DeclarePayment } from "./DeclarePayment";
+import { RequestReturn } from "./RequestReturn";
 
 export interface SuborderData {
   id: string; status: SuborderStatus; subtotal: number; delivery_fee: number; total: number; estimated_delivery: string | null;
-  carrier: string | null; tracking_code: string | null; reject_reason: string | null; respond_by: string | null;
+  carrier: string | null; tracking_code: string | null; reject_reason: string | null; respond_by: string | null; delivered_at: string | null;
   seller_snapshot: { trade_name: string; legal_name: string; ruc: string; ruc_dv: number; phone?: string | null };
   conditions_snapshot: { payment_methods?: { kind: PaymentKind; instructions: string | null }[] };
   branch_snapshot: { name: string; address: string; city: string; region: string; contact_name?: string | null; contact_phone?: string | null; delivery_notes?: string | null; lat?: number; lng?: number; retailer?: { trade_name: string; legal_name: string; ruc: string | null; ruc_dv: number | null; ci?: string | null } };
-  b2b_order_items: { id: string; qty: number; delivered_qty: number | null; unit_price: number; line_total: number; price_scope: string; snapshot: { product_name: string; presentation: string; brand: string; master_sku: string; distributor_sku?: string | null; barcode?: string | null } }[];
+  b2b_order_items: { id: string; qty: number; delivered_qty: number | null; return_qty: number | null; returned_qty: number | null; unit_price: number; line_total: number; price_scope: string; snapshot: { product_name: string; presentation: string; brand: string; master_sku: string; distributor_sku?: string | null; barcode?: string | null } }[];
   b2b_suborder_history: { id: number; to_status: SuborderStatus; side: string; reason: string | null; at: string }[];
   b2b_payments: { id: string; amount: number; kind: PaymentKind; status: PaymentStatus; reference: string | null; declared_at: string; reject_reason: string | null }[];
   b2b_invoice_refs: { id: string; number: string; timbrado: string | null; issued_on: string }[];
 }
 
-export const SUBORDER_SELECT = "id,status,subtotal,delivery_fee,total,estimated_delivery,carrier,tracking_code,reject_reason,respond_by,seller_snapshot,conditions_snapshot,branch_snapshot,b2b_order_items(id,qty,delivered_qty,unit_price,line_total,price_scope,snapshot),b2b_suborder_history(id,to_status,side,reason,at),b2b_payments(id,amount,kind,status,reference,declared_at,reject_reason),b2b_invoice_refs(id,number,timbrado,issued_on)";
+export const SUBORDER_SELECT = "id,status,subtotal,delivery_fee,total,estimated_delivery,carrier,tracking_code,reject_reason,respond_by,delivered_at,seller_snapshot,conditions_snapshot,branch_snapshot,b2b_order_items(id,qty,delivered_qty,return_qty,returned_qty,unit_price,line_total,price_scope,snapshot),b2b_suborder_history(id,to_status,side,reason,at),b2b_payments(id,amount,kind,status,reference,declared_at,reject_reason),b2b_invoice_refs(id,number,timbrado,issued_on)";
 
 const TONE: Partial<Record<SuborderStatus, string>> = { REJECTED: "text-bad", CANCELLED: "text-bad", DELIVERY_FAILED: "text-bad", DELIVERED: "text-ok", RETURNED: "text-warn", PARTIALLY_DELIVERED: "text-warn" };
 const NEEDS_LOGISTICS = new Set<SuborderStatus>(["DISPATCHED", "IN_DELIVERY", "DELIVERED", "PARTIALLY_DELIVERED", "DELIVERY_FAILED"]);
@@ -45,7 +46,7 @@ export function SuborderCard({ s, side, canAct, canPay, children }: { s: Suborde
           <li key={i.id} className="flex justify-between gap-3 px-4 py-2 text-sm">
             <span>
               {i.snapshot.product_name} · {i.snapshot.presentation} <span className="text-ink-soft">({i.snapshot.brand}{side === "distribuidor" && i.snapshot.distributor_sku ? ` · ${i.snapshot.distributor_sku}` : ""})</span>
-              <span className="block text-ink-soft">{i.qty} × {gs(i.unit_price)}{i.delivered_qty != null && i.delivered_qty !== i.qty ? ` · entregadas ${i.delivered_qty}` : ""}</span>
+              <span className="block text-ink-soft">{i.qty} × {gs(i.unit_price)}{i.delivered_qty != null && i.delivered_qty !== i.qty ? ` · entregadas ${i.delivered_qty}` : ""}{i.returned_qty ? ` · devueltas ${i.returned_qty}` : s.status === "RETURN_REQUESTED" && i.return_qty ? ` · devolución pedida: ${i.return_qty}` : ""}</span>
             </span>
             <span className="tabular-nums">{gs(i.line_total)}</span>
           </li>
@@ -72,12 +73,16 @@ export function SuborderCard({ s, side, canAct, canPay, children }: { s: Suborde
       )}
       {steps.length > 0 && (
         <div className="flex flex-wrap gap-2 border-t border-line p-4">
-          {steps.filter((t) => !(side === "distribuidor" && t.to === "PARTIALLY_DELIVERED")).map((t) => (
+          {steps.filter((t) => !(side === "distribuidor" && t.to === "PARTIALLY_DELIVERED") && !(side === "minorista" && t.to === "RETURN_REQUESTED")).map((t) => (
             <RpcAction key={t.to} fn="b2b_suborder_transition" args={{ p_suborder: s.id, p_to: t.to }}
-              label={side === "minorista" && t.to === "DELIVERED" ? "Confirmar que recibí" : SUBORDER_LABEL[t.to]}
+              label={side === "minorista" && t.to === "DELIVERED" ? "Confirmar que recibí" : s.status === "RETURN_REQUESTED" ? (t.to === "RETURNED" ? "Aceptar devolución" : "Rechazar devolución") : SUBORDER_LABEL[t.to]}
               reasonArg={t.needsReason ? "p_reason" : undefined} tone={["REJECTED", "CANCELLED", "DELIVERY_FAILED"].includes(t.to) ? "bad" : t.to === "ACCEPTED" ? "primary" : "ghost"} />
           ))}
         </div>
+      )}
+      {side === "minorista" && canAct && (s.status === "DELIVERED" || s.status === "PARTIALLY_DELIVERED") && s.delivered_at && returnDeadline(s.delivered_at) > new Date() && (
+        <RequestReturn suborderId={s.id} deadline={returnDeadline(s.delivered_at).toISOString()}
+          items={s.b2b_order_items.map((i) => ({ id: i.id, label: `${i.snapshot.product_name} · ${i.snapshot.presentation}`, max: i.delivered_qty ?? i.qty }))} />
       )}
       {children}
       <div className="space-y-2 border-t border-line p-4 text-sm">
