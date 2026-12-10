@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { b2bErrorMessage, parseMoney, PAYMENT_KIND_LABEL, type PaymentKind } from "@michimi/core";
+import { b2bErrorMessage, orgDocLabel, parseMoney, PAYMENT_KIND_LABEL, type PaymentKind } from "@michimi/core";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { gs } from "@/lib/b2b";
 
@@ -193,11 +193,11 @@ export function DeactivateRule({ id }: { id: string }) {
   return <button disabled={busy} onClick={() => save(() => supabaseBrowser().from("b2b_price_rules").update({ active: false }).eq("id", id))} className="text-sm text-bad underline">Desactivar</button>;
 }
 
-export function CustomerRow({ orgId, c, groups, canEdit }: { orgId: string; c: { retailer_id: string; trade_name: string; legal_name: string; ruc: string; ruc_dv: number; segment: string | null; group_id: string | null; blocked: boolean }; groups: { id: string; name: string }[]; canEdit: boolean }) {
+export function CustomerRow({ orgId, c, groups, canEdit }: { orgId: string; c: { retailer_id: string; trade_name: string; legal_name: string; ruc: string | null; ruc_dv: number | null; ci: string | null; segment: string | null; group_id: string | null; blocked: boolean }; groups: { id: string; name: string }[]; canEdit: boolean }) {
   const { busy, error, save } = useSave();
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-      <span><b>{c.trade_name}</b> <span className="text-ink-soft">· {c.legal_name} · RUC {c.ruc}-{c.ruc_dv}</span></span>
+      <span><b>{c.trade_name}</b> <span className="text-ink-soft">· {c.legal_name} · {orgDocLabel(c)}</span></span>
       {canEdit ? (
         <form className="flex flex-wrap gap-2" onSubmit={(e) => {
           e.preventDefault();

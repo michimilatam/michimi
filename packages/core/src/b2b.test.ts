@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  b2bErrorMessage, commission, nextSteps, orderStatusFrom, parseRuc, qtyProblems, resolvePrice, roundQty, rucCheckDigit,
+  b2bErrorMessage, commission, nextSteps, orgDocLabel, orderStatusFrom, parseCi, parseRuc, qtyProblems, resolvePrice, roundQty, rucCheckDigit,
   splitByDistributor, SUBORDER_TRANSITIONS, type PriceContext, type PriceRule,
 } from "./b2b";
 
@@ -128,5 +128,17 @@ describe("comisiones y errores", () => {
   it("traduce errores de la base", () => {
     expect(b2bErrorMessage("PRECIO_CAMBIO: cambiaron precios")).toMatch(/Revisá el resumen/);
     expect(b2bErrorMessage("ALGO_NUEVO: detalle")).toBe("detalle");
+  });
+});
+
+describe("cédula", () => {
+  it("acepta solo números, con o sin puntos", () => {
+    expect(parseCi("3.456.789")).toBe("3456789");
+    expect(parseCi("12a45")).toBeNull();
+    expect(parseCi("1234")).toBeNull();
+  });
+  it("muestra RUC si hay, si no la cédula", () => {
+    expect(orgDocLabel({ ruc: "1234567", ruc_dv: 1, ci: null })).toBe("RUC 1234567-1");
+    expect(orgDocLabel({ ruc: null, ci: "3456789" })).toBe("CI 3456789");
   });
 });

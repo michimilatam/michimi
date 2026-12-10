@@ -1,4 +1,4 @@
-import { ORG_KIND_LABEL, type OrgKind } from "@michimi/core";
+import { ORG_KIND_LABEL, orgDocLabel, type OrgKind } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { fmtDate, gs } from "@/lib/b2b";
 import { RpcAction } from "@/components/b2b/RpcAction";
@@ -9,7 +9,7 @@ import { NewBrand, NewProduct, NewCommissionRule, CatalogStatus } from "./Mayori
 export async function Mayoristas() {
   const supabase = await supabaseServer();
   const [orgs, branches, brands, proposed, dists, terr, ags, cov, rules, orders] = await Promise.all([
-    supabase.from("b2b_organizations").select("id,kind,legal_name,trade_name,ruc,ruc_dv,ruc_status,phone,email,status,created_at").in("status", ["pendiente"]).order("created_at"),
+    supabase.from("b2b_organizations").select("id,kind,legal_name,trade_name,ruc,ruc_dv,ci,ruc_status,phone,email,status,created_at").in("status", ["pendiente"]).order("created_at"),
     supabase.from("b2b_branches").select("id,name,address,city,region,lat,lng,created_at,org:b2b_organizations(trade_name,status)").is("location_verified_at", null).not("lat", "is", null).order("created_at"),
     supabase.from("b2b_brands").select("id,name,status").order("name"),
     supabase.from("b2b_products").select("id,name,status,brand:b2b_brands(name)").eq("status", "propuesto").limit(100),
@@ -29,14 +29,14 @@ export async function Mayoristas() {
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Organizaciones por aprobar ({orgs.data?.length ?? 0})</h2>
-        <p className="text-sm text-ink-soft">Verificá el RUC en la consulta pública de la DNIT antes de aprobar.</p>
+        <p className="text-sm text-ink-soft">Verificá el RUC en la consulta pública de la DNIT antes de aprobar. Los comercios con cédula no tienen RUC: revisá que el nombre y el teléfono coincidan.</p>
         <ul className="divide-y divide-line rounded-card border border-line bg-card">
           {(orgs.data ?? []).map((o) => (
             <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-              <span><b>{o.trade_name}</b> · {ORG_KIND_LABEL[o.kind as OrgKind]} · {o.legal_name} · RUC {o.ruc}-{o.ruc_dv} · {o.phone} · {o.email} <span className="text-ink-soft">· {fmtDate(o.created_at)}</span></span>
+              <span><b>{o.trade_name}</b> · {ORG_KIND_LABEL[o.kind as OrgKind]} · {o.legal_name} · {orgDocLabel(o)} · {o.phone} · {o.email} <span className="text-ink-soft">· {fmtDate(o.created_at)}</span></span>
               <span className="flex flex-wrap gap-2">
-                <RpcAction fn="b2b_set_org_status" args={{ p_org: o.id, p_status: "aprobada", p_ruc_status: "verificado" }} label="Aprobar (RUC verificado)" tone="primary" done="Aprobada" />
-                <RpcAction fn="b2b_set_org_status" args={{ p_org: o.id, p_status: "rechazada", p_ruc_status: "invalido" }} reasonArg="p_reason" label="Rechazar" tone="bad" done="Rechazada" />
+                <RpcAction fn="b2b_set_org_status" args={o.ruc ? { p_org: o.id, p_status: "aprobada", p_ruc_status: "verificado" } : { p_org: o.id, p_status: "aprobada" }} label={o.ruc ? "Aprobar (RUC verificado)" : "Aprobar (con cédula)"} tone="primary" done="Aprobada" />
+                <RpcAction fn="b2b_set_org_status" args={o.ruc ? { p_org: o.id, p_status: "rechazada", p_ruc_status: "invalido" } : { p_org: o.id, p_status: "rechazada" }} reasonArg="p_reason" label="Rechazar" tone="bad" done="Rechazada" />
               </span>
             </li>
           ))}
