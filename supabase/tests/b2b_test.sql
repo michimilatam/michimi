@@ -321,6 +321,16 @@ reset role;
 
 -- Toda tabla b2b_ tiene RLS activado (si falta, un anónimo podría leerla).
 select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@ficticio.test' and subject like 'Tu pedido%'), 'el comercio recibe emails de cambios de su pedido');
+
+-- ---------- P-01: pedidos vencidos sin respuesta ----------------------
+-- Simula un pedido sin respuesta con el plazo vencido (se usa el subpedido C si sigue enviado).
+update b2b_suborders set status = 'SENT_TO_DISTRIBUTOR', respond_by = now() - interval '1 hour' where id = :'sub_c';
+select test.ok(b2b_overdue_sweep() >= 1, 'el barrido encuentra el pedido vencido');
+select test.ok(b2b_overdue_sweep() = 0, 'un solo aviso por subpedido');
+select test.ok((select count(*) >= 1 from test.mails where to_ = 'dist.c@ficticio.test' and subject like '%sin respuesta'), 'el distribuidor recibe el recordatorio');
+select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@ficticio.test' and subject like '%sigue sin respuesta'), 'el comercio recibe el aviso');
+select test.ok((select count(*) >= 1 from test.mails where to_ = 'operador@ficticio.test' and subject like '%vencido'), 'el administrador recibe el aviso');
+select test.ok((select count(*) = 1 from cron.job where jobname = 'mayoristas-vencidos'), 'el barrido está programado');
 select test.ok((select count(*) = 0 from test.mails where to_ like 'dist%' and subject like 'Tu pedido%'), 'el distribuidor no recibe los emails del comercio');
 select test.ok((select count(*) = 0 from pg_tables where schemaname = 'public' and tablename like 'b2b\_%' and not rowsecurity), 'todas las tablas b2b_ tienen RLS');
 -- Ninguna función b2b_ queda ejecutable por PUBLIC.

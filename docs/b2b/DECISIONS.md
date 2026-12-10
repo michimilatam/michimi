@@ -40,7 +40,7 @@ Cada una está implementada con un valor por defecto conservador, fácil de camb
 
 | # | Pregunta | Valor por defecto implementado | Recomendación |
 |---|---|---|---|
-| P-01 | ¿Tiempo máximo de respuesta del distribuidor? | 24 h configurables por distribuidor (`response_hours`). Pasado el plazo se marca "vencido", sin acción automática. | Mantener el aviso. Que el operador escale a las 24 h y que el comercio pueda cancelar sin motivo a las 48 h. |
+| P-01 | ¿Tiempo máximo de respuesta del distribuidor? | 24 h configurables por distribuidor (`response_hours`). Al vencer, un barrido cada 30 min avisa una vez al distribuidor, al comercio (puede cancelar) y a los administradores, que ven la lista en el admin. Migración `20261210050000_b2b_vencidos.sql`. | Mantener el aviso. Que el operador escale a las 24 h y que el comercio pueda cancelar sin motivo a las 48 h. |
 | P-02 | ¿Cuándo es vinculante el pedido? | Cuando el distribuidor lo acepta. Antes, el comercio puede cancelar con motivo. | Mantener. |
 | P-03 | ¿Cancelación antes y después de aceptar? | Antes: comercio, operador o rechazo del distribuidor. Después: solo el distribuidor o el operador, con motivo. | Mantener y publicarlo en los términos. |
 | P-04 | ¿Devoluciones, faltantes y dañados? | El comercio pide la devolución con motivo y el distribuidor la acepta (`RETURNED`) o la rechaza. La devolución revierte la comisión completa. | Definir el plazo (por ejemplo 48 h desde la entrega) y la devolución parcial por línea. |
