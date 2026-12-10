@@ -38,6 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: SITE, changeFrequency: "hourly", priority: 1 },
     { url: `${SITE}/servicios`, changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE}/pedidos`, changeFrequency: "hourly", priority: 0.6 },
+    { url: `${SITE}/mayoristas`, changeFrequency: "weekly", priority: 0.7 },
     ...[...urls].map(([u, priority]) => ({ url: SITE + u, changeFrequency: "daily" as const, priority })),
   ];
   for (const st of stores ?? []) out.push({ url: `${SITE}/tienda/${st.slug}`, changeFrequency: "daily", priority: 0.7 });

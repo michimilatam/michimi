@@ -19,6 +19,8 @@ create table b2b_branches (
   city                 text not null,          -- distrito / ciudad declarada
   neighborhood         text,
   location             extensions.geography(Point, 4326),
+  lat                  double precision generated always as (extensions.st_y(location::extensions.geometry)) stored,
+  lng                  double precision generated always as (extensions.st_x(location::extensions.geometry)) stored,
   location_verified_at timestamptz,
   location_verified_by uuid references profiles(id),
   territory_id         uuid references b2b_territories(id),
@@ -224,6 +226,17 @@ returns uuid language sql stable security definer set search_path = public as $$
      and (not a.is_exception or a.approved_at is not null)
      and a.territory_id in (select id from b2b_territory_chain(p_territory))
    order by a.is_exception limit 1;
+$$;
+
+-- Distribuidores aprobados (solo nombre) para que una marca o el operador elijan a quién autorizar.
+create function b2b_distributors_directory()
+returns table (id uuid, trade_name text, legal_name text)
+language sql stable security definer set search_path = public as $$
+  select o.id, o.trade_name, o.legal_name from b2b_organizations o
+   where o.kind = 'distribuidor' and o.status = 'aprobada'
+     and (b2b_is_operator() or exists (select 1 from b2b_members m join b2b_organizations f on f.id = m.org_id
+                                        where m.user_id = auth.uid() and f.kind = 'fabricante' and f.status = 'aprobada'))
+   order by o.trade_name;
 $$;
 
 -- Marca o operador crean el acuerdo; activarlo pasa por el guard de exclusividad.

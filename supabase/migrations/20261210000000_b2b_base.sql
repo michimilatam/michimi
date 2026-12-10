@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Michimi Mayoristas (B2B) — 1/3: organizaciones, roles, auditoría y geografía
--- Especificación: docs/b2b/ESPECIFICACION.md. Decisiones: docs/b2b/DECISIONS.md
+-- Decisiones y trazabilidad: docs/b2b/DECISIONS.md y docs/b2b/TRACEABILITY.md
 --
 -- Reglas que este archivo hace cumplir en la base (no solo en la interfaz):
 --  * Cada dato comercial pertenece a una organización y solo lo ven sus miembros

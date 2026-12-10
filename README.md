@@ -29,6 +29,14 @@ Hay un solo repo para tres cosas: la web **www.michimi.com**, la app de **Androi
 
 La regla vive dos veces: en `packages/core/src/reputation.ts` (legible y testeada) y en la base (`supabase/migrations`, donde no se puede saltar).
 
+## Mayoristas (B2B)
+
+Una sección aparte, **/mayoristas**, para que despensas, autoservicios, copetines y kioscos de Paraguay se abastezcan de varias marcas y distribuidores con un solo carrito. Cada distribuidor es el vendedor legal: factura, cobra y entrega su parte. Las reglas comerciales viven en la base, en las migraciones `20261210*_b2b_*.sql`, y en `packages/core/src/b2b.ts`. Las decisiones están en [`docs/b2b/DECISIONS.md`](docs/b2b/DECISIONS.md) y la trazabilidad de requerimientos y tests en [`docs/b2b/TRACEABILITY.md`](docs/b2b/TRACEABILITY.md).
+
+```bash
+tools/db-test.sh   # aplica todas las migraciones y corre los tests SQL B2B en un Postgres local
+```
+
 ## Estructura
 
 ```

@@ -101,6 +101,10 @@ insert into b2b_commission_rules (pct_bp, starts_on) values (200, '2026-01-01');
 -- La marca (fabricante) ve sus acuerdos; el distribuidor B no ve los del A.
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
 select test.ok((select count(*) = 1 from b2b_agreements), 'la marca ve solo los acuerdos de su marca');
+select test.ok((select count(*) = 3 from b2b_distributors_directory()), 'la marca ve el directorio de distribuidores');
+select test.throws($$select b2b_save_agreement(null,'00000000-0000-0000-0000-00000000b002','$$ || :'org_dc' || $$','$$ || :'t_itapua' || $$','2026-01-01',null,'activo')$$, 'NO_PERMITIDO', 'una marca no firma acuerdos de otra marca');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.ok((select count(*) = 0 from b2b_distributors_directory()), 'un comercio no lista distribuidores');
 
 -- ---------- Ofertas y precios del distribuidor ------------------------
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
@@ -138,7 +142,7 @@ insert into b2b_branches (id, org_id, name, address, region, city, location) val
 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a0';
 select b2b_verify_branch_location(id) from b2b_branches;
-select test.ok((select territory_id = :'t_central' from b2b_branches where id = '00000000-0000-0000-0000-0000000000a1'), 'la sucursal queda en Central');
+select test.ok((select territory_id = :'t_central' and round(lat::numeric, 2) = -25.27 from b2b_branches where id = '00000000-0000-0000-0000-0000000000a1'), 'la sucursal queda en Central');
 
 -- ---------- QA-004 / QA-005 / QA-006: cobertura y precios privados -----
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
@@ -199,6 +203,8 @@ select test.ok((select count(*) = 0 from b2b_price_rules), 'QA-011 B no ve preci
 select test.ok((select count(*) = 0 from b2b_distributor_customers where distributor_id = :'org_da'), 'QA-011 B no ve clientes de A');
 select test.ok((select count(*) = 0 from b2b_branches), 'QA-011 el distribuidor no lee sucursales');
 select test.throws($$select b2b_suborder_transition('$$ || :'sub_a' || $$','ACCEPTED')$$, 'TRANSICION_INVALIDA', 'QA-011 B no puede aceptar el subpedido de A');
+select test.ok((select count(*) = 1 from b2b_my_customers(:'org_db')), 'B ve a su cliente');
+select test.ok((select count(*) = 0 from b2b_my_customers(:'org_da')), 'QA-011 B no ve los clientes de A');
 
 -- ---------- QA-009: un rechazo no cancela los demás ---------------------
 select test.throws($$select b2b_suborder_transition('$$ || :'sub_b' || $$','REJECTED')$$, 'MOTIVO_REQUERIDO', 'rechazar exige motivo');

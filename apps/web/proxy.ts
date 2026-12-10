@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PRIVATE = ["/publicar", "/mensajes", "/operacion"];
+// "/mayoristas/" con barra: la portada /mayoristas es pública (SEO); todo lo de adentro pide sesión.
+const PRIVATE = ["/publicar", "/mensajes", "/operacion", "/mayoristas/"];
 
 /** Refresca la sesión de Supabase en cada request y protege rutas privadas. */
 export async function proxy(request: NextRequest) {

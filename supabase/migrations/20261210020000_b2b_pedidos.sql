@@ -55,6 +55,7 @@ create index b2b_orders_branch_idx on b2b_orders (branch_id, placed_at desc);
 create table b2b_suborders (
   id                  uuid primary key default gen_random_uuid(),
   order_id            uuid not null references b2b_orders(id),
+  order_number        bigint not null,     -- el distribuidor no lee la orden completa: el número viaja acá
   distributor_id      uuid not null references b2b_organizations(id),   -- vendedor legal; nunca cambia
   retailer_id         uuid not null references b2b_organizations(id),
   status              b2b_suborder_status not null default 'CREATED',
@@ -104,8 +105,8 @@ begin
       raise exception 'SNAPSHOT_INMUTABLE';
     end if;
   elsif tg_table_name = 'b2b_suborders' then
-    if (new.order_id, new.distributor_id, new.retailer_id, new.subtotal, new.delivery_fee, new.total, new.seller_snapshot, new.conditions_snapshot, new.branch_snapshot)
-       is distinct from (old.order_id, old.distributor_id, old.retailer_id, old.subtotal, old.delivery_fee, old.total, old.seller_snapshot, old.conditions_snapshot, old.branch_snapshot) then
+    if (new.order_id, new.order_number, new.distributor_id, new.retailer_id, new.subtotal, new.delivery_fee, new.total, new.seller_snapshot, new.conditions_snapshot, new.branch_snapshot)
+       is distinct from (old.order_id, old.order_number, old.distributor_id, old.retailer_id, old.subtotal, old.delivery_fee, old.total, old.seller_snapshot, old.conditions_snapshot, old.branch_snapshot) then
       raise exception 'SNAPSHOT_INMUTABLE';
     end if;
     new.updated_at := now();
@@ -267,10 +268,10 @@ begin
   if p_to = 'RETURNED' then perform b2b_commission_reverse(s.id, 'Devolución'); end if;
   perform b2b_order_rollup(s.order_id);
   if t.side = 'minorista' then
-    perform b2b_notify_org(s.distributor_id, 'suborders.view', 'Pedido ' || (select number from b2b_orders where id = s.order_id) || ': ' || p_to::text,
+    perform b2b_notify_org(s.distributor_id, 'suborders.view', 'Pedido ' || s.order_number || ': ' || p_to::text,
                            coalesce(p_reason, 'El comercio actualizó el pedido.'), '/mayoristas/distribuidor/pedidos/' || s.id);
   else
-    perform b2b_notify_org(s.retailer_id, 'orders.view', 'Tu pedido ' || (select number from b2b_orders where id = s.order_id) || ' de ' || (s.seller_snapshot->>'trade_name'),
+    perform b2b_notify_org(s.retailer_id, 'orders.view', 'Tu pedido ' || s.order_number || ' de ' || (s.seller_snapshot->>'trade_name'),
                            'Estado: ' || p_to::text || coalesce(' — ' || p_reason, ''), '/mayoristas/pedidos/' || s.order_id);
   end if;
   return p_to;
@@ -385,9 +386,9 @@ begin
   returning id, number into v_order, v_number;
 
   for g in select * from jsonb_array_elements(q->'groups') loop
-    insert into b2b_suborders (order_id, distributor_id, retailer_id, subtotal, delivery_fee, total, seller_snapshot, conditions_snapshot, branch_snapshot,
+    insert into b2b_suborders (order_id, order_number, distributor_id, retailer_id, subtotal, delivery_fee, total, seller_snapshot, conditions_snapshot, branch_snapshot,
                                estimated_delivery, respond_by)
-    select v_order, d.id, v_org, (g->>'subtotal')::bigint, (g->>'delivery_fee')::bigint, (g->>'total')::bigint,
+    select v_order, v_number, d.id, v_org, (g->>'subtotal')::bigint, (g->>'delivery_fee')::bigint, (g->>'total')::bigint,
            jsonb_build_object('legal_name', d.legal_name, 'trade_name', d.trade_name, 'ruc', d.ruc, 'ruc_dv', d.ruc_dv, 'phone', d.phone, 'email', d.email),
            g - 'lines' - 'ok' - 'min_ok' - 'subtotal' - 'total' - 'distributor_id' - 'trade_name',
            v_branch_snap, current_date + coalesce((g->>'lead_days')::int, 1),
@@ -640,6 +641,16 @@ create policy "distribuidor ve su regla" on b2b_commission_rules for select usin
 create policy "distribuidor ve sus comisiones" on b2b_commission_records for select using (b2b_has_perm(distributor_id, 'commissions.view') or b2b_is_operator());
 create policy "operador liquida comisiones" on b2b_commission_records for update using (b2b_is_operator()) with check (b2b_is_operator());
 
+-- Clientes del distribuidor con los datos mínimos para atenderlos (§17.2): sin su historial en otros distribuidores.
+create function b2b_my_customers(p_distributor uuid)
+returns table (retailer_id uuid, trade_name text, legal_name text, ruc text, ruc_dv smallint, segment text, group_id uuid, blocked boolean, since timestamptz)
+language sql stable security definer set search_path = public as $$
+  select c.retailer_id, o.trade_name, o.legal_name, o.ruc, o.ruc_dv, c.segment, c.group_id, c.blocked, c.created_at
+    from b2b_distributor_customers c join b2b_organizations o on o.id = c.retailer_id
+   where c.distributor_id = p_distributor and b2b_is_member(p_distributor)
+   order by o.trade_name;
+$$;
+
 -- ---------- Permisos de ejecución ------------------------------------
 -- Postgres da EXECUTE a PUBLIC por defecto: lo sacamos de todo lo b2b_ y habilitamos solo lo necesario.
 do $$
@@ -662,7 +673,8 @@ grant execute on function
   b2b_catalog(uuid, text, text, uuid, integer, integer), b2b_coverage(uuid),
   b2b_cart_quote(uuid), b2b_checkout(uuid, text, text, text),
   b2b_suborder_transition(uuid, b2b_suborder_status, text), b2b_suborder_deliver_partial(uuid, jsonb, text),
-  b2b_declare_payment(uuid, bigint, b2b_payment_kind, text, text), b2b_review_payment(uuid, b2b_payment_status, text)
+  b2b_declare_payment(uuid, bigint, b2b_payment_kind, text, text), b2b_review_payment(uuid, b2b_payment_status, text),
+  b2b_my_customers(uuid), b2b_distributors_directory()
 to authenticated;
 grant execute on function b2b_ruc_dv(text), b2b_is_operator(), b2b_is_member(uuid), b2b_has_perm(uuid, text), b2b_can_edit_brand_catalog(uuid) to anon;  -- usadas por las políticas de catálogo público
 
