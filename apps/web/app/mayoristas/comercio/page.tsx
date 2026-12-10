@@ -18,7 +18,7 @@ export default async function Comercio({ searchParams }: { searchParams: Promise
   if (!org) notFound();
   const canManage = org.roles.some((r) => ["retailer_owner", "retailer_admin"].includes(r));
   const [{ data: branches }, { data: members }] = await Promise.all([
-    supabase.from("b2b_branches").select("id,name,address,region,city,location_verified_at,active").eq("org_id", org.id).order("created_at"),
+    supabase.from("b2b_branches").select("id,name,address,region,city,location_verified_at,location_check,active").eq("org_id", org.id).order("created_at"),
     supabase.from("b2b_members").select("user_id,role,branch_id,profile:profiles(display_name)").eq("org_id", org.id),
   ]);
 
@@ -41,7 +41,7 @@ export default async function Comercio({ searchParams }: { searchParams: Promise
               <p className="font-semibold">{b.name}</p>
               <p className="text-sm text-ink-soft">{b.address} · {b.city}, {b.region}</p>
               <p className={`mt-2 text-sm ${b.location_verified_at ? "text-ok" : "text-warn"}`}>
-                {b.location_verified_at ? "Ubicación validada: ya podés comprar." : "Ubicación en revisión. Te avisamos cuando puedas comprar."}
+                {b.location_verified_at ? "Ubicación validada: ya podés comprar." : b.location_check === "otro_departamento" ? `El punto del GPS no cae en ${b.region}. Lo revisamos a mano; si el departamento está mal, corregilo y se valida solo.` : "Ubicación en revisión. Te avisamos cuando puedas comprar."}
               </p>
               {b.location_verified_at && <Link href={`/mayoristas/catalogo?sucursal=${b.id}`} className="mt-2 inline-block text-sm font-semibold underline">Ver catálogo de esta sucursal</Link>}
             </li>

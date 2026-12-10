@@ -152,9 +152,17 @@ insert into b2b_price_rules (distributor_id, scope, offer_id, kind, value, min_q
 -- ---------- Sucursales -------------------------------------------------
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
 insert into b2b_branches (id, org_id, name, address, region, city, location) values
-  ('00000000-0000-0000-0000-0000000000a1', :'org_ra', 'Casa central', 'Calle ficticia 123', 'Central', 'Luque', 'SRID=4326;POINT(-57.49 -25.27)'),
+  ('00000000-0000-0000-0000-0000000000a1', :'org_ra', 'Casa central', 'Calle ficticia 123', 'Asunción', 'Luque', 'SRID=4326;POINT(-57.49 -25.27)'),
   ('00000000-0000-0000-0000-0000000000a2', :'org_ra', 'Sucursal 2', 'Calle ficticia 456', 'Central', 'Luque', 'SRID=4326;POINT(-57.48 -25.26)');
+-- P-10: el GPS en Luque no coincide con "Asunción" declarado: queda para el operador, con el motivo.
+select test.ok((select location_verified_at is null and location_check = 'otro_departamento' from b2b_branches where id = '00000000-0000-0000-0000-0000000000a1'), 'GPS fuera del departamento declarado: no se valida solo');
+select test.ok((select location_verified_at is not null and location_check = 'auto' and territory_id = :'t_central' from b2b_branches where id = '00000000-0000-0000-0000-0000000000a2'), 'GPS dentro del departamento declarado: se valida solo');
+update b2b_branches set location_verified_at = now() where id = '00000000-0000-0000-0000-0000000000a1';
 select test.ok((select location_verified_at is null from b2b_branches where id = '00000000-0000-0000-0000-0000000000a1'), 'el comercio no puede autovalidar la ubicación');
+update b2b_branches set location = 'SRID=4326;POINT(-57.60 -25.29)' where id = '00000000-0000-0000-0000-0000000000a2';
+select test.ok((select location_verified_at is null and location_check = 'otro_departamento' from b2b_branches where id = '00000000-0000-0000-0000-0000000000a2'), 'mover el punto a Asunción anula la validación de Central');
+update b2b_branches set location = 'SRID=4326;POINT(-57.48 -25.26)' where id = '00000000-0000-0000-0000-0000000000a2';
+select test.ok((select location_verified_at is not null from b2b_branches where id = '00000000-0000-0000-0000-0000000000a2'), 'volver el punto a Central la valida de nuevo');
 select test.ok((select count(*) = 0 from b2b_catalog('00000000-0000-0000-0000-0000000000a1')), 'QA-003 sin ubicación validada no hay catálogo');
 insert into b2b_carts (id, branch_id) values ('00000000-0000-0000-0000-0000000000ca', '00000000-0000-0000-0000-0000000000a1');
 insert into b2b_cart_items values ('00000000-0000-0000-0000-0000000000ca','00000000-0000-0000-0000-0000000000f1', 2);
@@ -167,6 +175,15 @@ insert into b2b_branches (id, org_id, name, address, region, city, location) val
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a0';
 select b2b_verify_branch_location(id) from b2b_branches;
 select test.ok((select territory_id = :'t_central' and round(lat::numeric, 2) = -25.27 from b2b_branches where id = '00000000-0000-0000-0000-0000000000a1'), 'la sucursal queda en Central');
+select test.ok((select location_check = 'operador' from b2b_branches where id = '00000000-0000-0000-0000-0000000000a1'), 'la validación manual queda marcada');
+select test.ok((select count(*) = 18 from b2b_territories where level = 'departamento' and boundary is not null), 'los 18 departamentos tienen límites');
+-- Capitales departamentales (coordenadas aproximadas) caen en su departamento.
+reset role;
+select test.ok((select bool_and((b2b_department_at(extensions.st_setsrid(extensions.st_makepoint(x, y), 4326)::extensions.geography)).code = c)
+  from (values (-57.63, -25.28, 'PY-ASU'), (-54.61, -25.51, 'PY-10'), (-55.87, -27.33, 'PY-7'), (-57.43, -23.41, 'PY-1'),
+               (-60.03, -22.35, 'PY-19'), (-55.73, -22.55, 'PY-13'), (-56.44, -25.78, 'PY-4'), (-58.30, -26.86, 'PY-12')) v(x, y, c)),
+  'las capitales caen en su departamento');
+set role authenticated;
 
 -- ---------- QA-004 / QA-005 / QA-006: cobertura y precios privados -----
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
