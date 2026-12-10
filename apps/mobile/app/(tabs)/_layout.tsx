@@ -21,6 +21,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Explorar", tabBarIcon: icon("⌕") }} />
       <Tabs.Screen name="publicar" options={{ title: "Vender", tabBarIcon: icon("＋") }} />
+      <Tabs.Screen name="mayoristas" options={{ title: "Mayoristas", tabBarIcon: icon("▦") }} />
       <Tabs.Screen name="mensajes" options={{ title: "Mensajes", tabBarIcon: icon("✉"), tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined, tabBarBadgeStyle: { backgroundColor: c.lima, color: c.ink, fontWeight: "700" } }} />
       <Tabs.Screen name="cuenta" options={{ title: "Cuenta", tabBarIcon: icon("◉") }} />
     </Tabs>
