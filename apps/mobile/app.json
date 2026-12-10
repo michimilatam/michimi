@@ -62,6 +62,12 @@
         {
           "locationWhenInUsePermission": "Michimi usa tu ubicación para ubicar la sucursal de tu comercio y saber qué distribuidores te llegan."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#111111"
+        }
       ]
     ],
     "experiments": {

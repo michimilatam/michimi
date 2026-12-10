@@ -1,8 +1,12 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { c } from "@/lib/theme";
+import { useSession } from "@/lib/useSession";
+import { usePush } from "@/lib/push";
 
 export default function Root() {
+  const { user } = useSession();
+  usePush(user?.id ?? null);
   return (
     <>
       <StatusBar style="light" />
