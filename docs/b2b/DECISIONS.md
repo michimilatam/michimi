@@ -52,7 +52,7 @@ Cada una está implementada con un valor por defecto conservador, fácil de camb
 | P-10 | ¿Exactitud geográfica para activar una sucursal? | GPS del celular más la validación del operador. | Validar automáticamente cuando el punto cae dentro del polígono del departamento declarado. |
 | P-11 | ¿Territorios superpuestos o de frontera? | Se resuelven con excepciones que aprueba el operador. | Mantener. |
 | P-12 | ¿Qué pasa si vence un acuerdo con un pedido pendiente de aceptación? | El pedido conserva su distribuidor y el distribuidor puede aceptarlo igual (QA-016). | Mantener. |
-| P-13 | ¿Canales de notificación del MVP? | Dentro de la plataforma y push web. | Sumar email con Resend (ya integrado en el C2C) para el pedido nuevo del distribuidor. |
+| P-13 | ¿Canales de notificación del MVP? | Dentro de la plataforma, push web y email (Resend): pedido nuevo y cancelaciones al distribuidor; aceptado, rechazado, despachado, entrega fallida y devuelto al comercio; aprobación, rechazo o suspensión a los dueños. Migración `20261210040000_b2b_emails.sql`. | Mantener. Sumar WhatsApp cuando haya presupuesto. |
 | P-14 | ¿Integraciones prioritarias? | Ninguna. RUC y SIFEN quedan como referencia manual. | Primero el RUC de la DNIT, después SIFEN, cuando haya API Key. |
 | P-15 | ¿Retención de datos? | Sin borrado automático. Los registros financieros no se borran. | Definirla con asesoría legal (Ley 7593/2025). |
 | P-16 | ¿Qué reportes ve cada marca? | Sus acuerdos y su catálogo. Sin ventas por distribuidor. | Sumar cobertura agregada por departamento. |

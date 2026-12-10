@@ -18,6 +18,13 @@ begin
 end $$;
 grant execute on all functions in schema test to anon, authenticated;
 
+-- Emails: la "API de Resend" del test solo anota a quién y qué se mandaría.
+create table test.mails (to_ text, subject text);
+insert into vault.secrets values ('resend_api_key', 'clave-ficticia');
+create or replace function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb, headers jsonb default '{}'::jsonb, timeout_milliseconds int default 1000)
+returns bigint language sql as $$ insert into test.mails values (body->'to'->>0, body->>'subject'); select 1::bigint $$;
+grant insert on test.mails to anon, authenticated;
+
 -- ---------- Usuarios ficticios --------------------------------------
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a0','operador@ficticio.test'),
@@ -207,6 +214,10 @@ select id as sub_c from b2b_suborders where order_id = :'order_id' and distribut
 select test.ok((select unit_price = 110000 and price_scope = 'cliente' from b2b_order_items where suborder_id = :'sub_a'), 'ORD-019 el ítem guarda precio y regla aplicada');
 reset role;
 select test.ok((select stock_qty = 76 from b2b_offers where id = '00000000-0000-0000-0000-0000000000f3'), 'el stock declarado se descuenta');
+select test.ok((select count(*) = 1 from test.mails where to_ = 'dist.a@ficticio.test' and subject like 'Nuevo pedido%'), 'el distribuidor recibe un email por pedido nuevo');
+select test.ok((select count(*) = 3 from test.mails where subject like 'Nuevo pedido%'), 'un email por distribuidor, sin duplicar por la clave repetida');
+select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@ficticio.test' and subject like '%ya está aprobada%'), 'el comercio recibe el email de aprobación');
+select test.ok((select count(*) = 0 from test.mails where to_ = 'comprador.a1@ficticio.test' and subject like '%aprobada%'), 'el comprador de sucursal no recibe el email del dueño');
 set role authenticated;
 
 -- ---------- QA-011: aislamiento entre distribuidores --------------------
@@ -309,6 +320,8 @@ select test.ok((select count(*) = 3 from b2b_brands), 'las marcas activas son p�
 reset role;
 
 -- Toda tabla b2b_ tiene RLS activado (si falta, un anónimo podría leerla).
+select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@ficticio.test' and subject like 'Tu pedido%'), 'el comercio recibe emails de cambios de su pedido');
+select test.ok((select count(*) = 0 from test.mails where to_ like 'dist%' and subject like 'Tu pedido%'), 'el distribuidor no recibe los emails del comercio');
 select test.ok((select count(*) = 0 from pg_tables where schemaname = 'public' and tablename like 'b2b\_%' and not rowsecurity), 'todas las tablas b2b_ tienen RLS');
 -- Ninguna función b2b_ queda ejecutable por PUBLIC.
 select test.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
