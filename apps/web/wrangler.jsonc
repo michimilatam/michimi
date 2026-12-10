@@ -9,5 +9,12 @@
   "observability": { "enabled": true },
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://www.michimi.com"
+  },
+  // Builds de ramas que no son main (`wrangler preview` en Workers Builds). El canonical
+  // sigue apuntando a producción para que los buscadores no indexen las previews.
+  "previews": {
+    "vars": {
+      "NEXT_PUBLIC_SITE_URL": "https://www.michimi.com"
+    }
   }
 }
