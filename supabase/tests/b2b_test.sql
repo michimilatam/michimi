@@ -218,7 +218,15 @@ select test.ok((select count(*) = 1 from test.mails where to_ = 'dist.a@ficticio
 select test.ok((select count(*) = 3 from test.mails where subject like 'Nuevo pedido%'), 'un email por distribuidor, sin duplicar por la clave repetida');
 select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@ficticio.test' and subject like '%ya está aprobada%'), 'el comercio recibe el email de aprobación');
 select test.ok((select count(*) = 0 from test.mails where to_ = 'comprador.a1@ficticio.test' and subject like '%aprobada%'), 'el comprador de sucursal no recibe el email del dueño');
+-- ---------- P-16: cobertura agregada para la marca ----------------------
 set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000f1';
+select test.ok((select count(*) = 18 and min(distributors) = 1 and max(distributors) = 1 from b2b_brand_coverage(:'org_mk')), 'la marca ve un distribuidor en cada departamento (acuerdo nacional)');
+select test.ok((select sum(active_retailers) >= 1 from b2b_brand_coverage(:'org_mk')), 'la marca ve comercios activos');
+select test.ok((select sum(buying_retailers_90d) >= 1 from b2b_brand_coverage(:'org_mk')), 'la marca ve comercios que le compraron');
+select test.ok((select sum(open_requests) = 0 from b2b_brand_coverage(:'org_mk')), 'las solicitudes de otra marca no cuentan');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select test.ok((select count(*) = 0 from b2b_brand_coverage(:'org_mk')), 'un distribuidor no ve la cobertura de la marca');
 
 -- ---------- QA-011: aislamiento entre distribuidores --------------------
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';

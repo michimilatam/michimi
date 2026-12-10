@@ -55,7 +55,7 @@ Cada una está implementada con un valor por defecto conservador, fácil de camb
 | P-13 | ¿Canales de notificación del MVP? | Dentro de la plataforma, push web y email (Resend): pedido nuevo y cancelaciones al distribuidor; aceptado, rechazado, despachado, entrega fallida y devuelto al comercio; aprobación, rechazo o suspensión a los dueños. Migración `20261210040000_b2b_emails.sql`. | Mantener. Sumar WhatsApp cuando haya presupuesto. |
 | P-14 | ¿Integraciones prioritarias? | Ninguna. RUC y SIFEN quedan como referencia manual. | Primero el RUC de la DNIT, después SIFEN, cuando haya API Key. |
 | P-15 | ¿Retención de datos? | Sin borrado automático. Los registros financieros no se borran. | Definirla con asesoría legal (Ley 7593/2025). |
-| P-16 | ¿Qué reportes ve cada marca? | Sus acuerdos y su catálogo. Sin ventas por distribuidor. | Sumar cobertura agregada por departamento. |
+| P-16 | ¿Qué reportes ve cada marca? | Sus acuerdos, su catálogo y la cobertura por departamento: distribuidores autorizados, comercios activos, comercios que le compraron en 90 días y pedidos de cobertura abiertos. Sin ventas por distribuidor. Migración `20261210060000_b2b_cobertura_marca.sql`. | Mantener. |
 | P-17 | ¿Marcas no exclusivas? | No. Solo hay excepciones aprobadas. | Mantener. |
 | P-18 | ¿Problemas de pago o entrega en un pedido con varios distribuidores? | Cada subpedido sigue su curso. La orden pasa a "requiere atención". | Mantener. |
 

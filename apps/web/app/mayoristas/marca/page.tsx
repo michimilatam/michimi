@@ -15,12 +15,16 @@ export default async function Marca({ searchParams }: { searchParams: Promise<{ 
   const orgs = (await myOrgs(supabase, u.user!.id)).filter((o) => o.kind === "fabricante");
   const org = orgs.find((o) => o.id === sp.org) ?? orgs[0];
   if (!org) notFound();
-  const [{ data: brands }, { data: dists }, { data: terr }, { data: canManage }] = await Promise.all([
+  const [{ data: brands }, { data: dists }, { data: terr }, { data: canManage }, { data: cov }] = await Promise.all([
     supabase.from("b2b_brands").select("id,name,status,b2b_products(id,name,status,b2b_variants(id,presentation,master_sku,status))").eq("manufacturer_id", org.id).order("name"),
     supabase.rpc("b2b_distributors_directory"),
     supabase.from("b2b_territories").select("id,name,level").eq("active", true).order("level").order("name"),
     supabase.rpc("b2b_has_perm", { p_org: org.id, p_perm: "agreements.manage" }),
+    supabase.rpc("b2b_brand_coverage", { p_org: org.id }),
   ]);
+  type Cov = { territory_id: string; department: string; distributors: number; active_retailers: number; buying_retailers_90d: number; open_requests: number };
+  const coverage = (cov ?? []) as Cov[];
+  const uncovered = coverage.filter((c) => c.distributors === 0);
   const brandIds = (brands ?? []).map((b) => b.id);
   const { data: ags } = brandIds.length
     ? await supabase.from("b2b_agreements").select("id,brand_id,distributor_id,territory_id,status,starts_on,ends_on,is_exception,exception_reason,approved_at,brand:b2b_brands(name),territory:b2b_territories(name)").in("brand_id", brandIds).order("starts_on", { ascending: false })
@@ -50,6 +54,33 @@ export default async function Marca({ searchParams }: { searchParams: Promise<{ 
           </details>
         ))}
       </section>
+      {coverage.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Cobertura por departamento</h2>
+          <p className="text-sm text-ink-soft">
+            {uncovered.length === 0 ? "Tenés distribuidor en todos los departamentos." : `Sin distribuidor en ${uncovered.length} de ${coverage.length} departamentos: ahí ningún comercio puede comprarte.`}
+            {" "}Ves totales por departamento, no las ventas de cada distribuidor.
+          </p>
+          <div className="overflow-x-auto rounded-card border border-line bg-card">
+            <table className="w-full text-sm">
+              <thead className="text-left text-ink-soft">
+                <tr><th className="p-2">Departamento</th><th className="p-2 text-right">Distribuidores</th><th className="p-2 text-right">Comercios activos</th><th className="p-2 text-right">Te compraron (90 días)</th><th className="p-2 text-right">Piden tu marca</th></tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {coverage.map((c) => (
+                  <tr key={c.territory_id} className={c.distributors === 0 ? "text-bad" : ""}>
+                    <td className="p-2">{c.department}</td>
+                    <td className="p-2 text-right">{c.distributors === 0 ? "Sin cobertura" : c.distributors}</td>
+                    <td className="p-2 text-right">{c.active_retailers}</td>
+                    <td className="p-2 text-right">{c.buying_retailers_90d}</td>
+                    <td className={`p-2 text-right ${c.open_requests > 0 ? "font-semibold text-warn" : ""}`}>{c.open_requests}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Distribuidores autorizados</h2>
         <ul className="divide-y divide-line rounded-card border border-line bg-card">
