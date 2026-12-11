@@ -128,8 +128,8 @@ export function CreateProduct({ orgId, brands, categories }: { orgId: string; br
       <p className="text-sm text-ink-soft">Queda publicado al guardar. Lo ven los comercios de los departamentos donde entregás esa marca. Si ponés el código de barras y el producto ya existe en Michimi, usamos ese mismo producto.</p>
       <PhotoPicker kept={kept} setKept={setKept} files={files} setFiles={setFiles} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-semibold">Marca<select name="brand" required className="field mt-1">{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <label className="text-sm font-semibold">Categoría<select name="category" required className="field mt-1">{categories.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}</select></label>
+        <label className="text-sm font-semibold">Marca<select name="brand" required defaultValue="" className="field mt-1"><option value="" disabled>Elegí la marca</option>{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        <label className="text-sm font-semibold">Categoría<select name="category" required defaultValue="" className="field mt-1"><option value="" disabled>Elegí la categoría</option>{categories.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}</select></label>
         <label className="text-sm font-semibold">Nombre del producto<input name="name" className="field mt-1" placeholder="Gaseosa cola" /></label>
         <label className="text-sm font-semibold">Presentación<input name="presentation" className="field mt-1" placeholder="Botella 2 L" /></label>
         <label className="text-sm font-semibold">Se vende por<select name="unit" className="field mt-1">{UNITS.map((u) => <option key={u}>{u}</option>)}</select></label>

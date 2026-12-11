@@ -7,15 +7,15 @@ import { myOrgs } from "@/lib/b2b";
 
 export const metadata: Metadata = {
   title: "Mayoristas: abastecé tu negocio con productos a precio mayorista",
-  description: "Despensas, autoservicios, supermercados, copetines, comedores y kioscos de Paraguay piden desde acá. Los distribuidores autorizados de su zona les entregan, facturan y cobran directamente.",
+  description: "Despensas, autoservicios, supermercados, copetines, comedores y kioscos de Paraguay desde acá pueden hacer su pedido. Los distribuidores autorizados de su zona les entregan, facturan y cobran directamente.",
   alternates: { canonical: "/mayoristas" },
 };
 
 const STEPS = [
   ["Registrá tu negocio", "Con tu RUC o tu cédula. Revisamos los datos y validamos la ubicación de cada local."],
   ["Ves lo que llega a tu zona", "Solo aparecen las marcas con distribuidor autorizado para tu sucursal, con tu precio."],
-  ["Un carrito, varios distribuidores", "Al confirmar, cada distribuidor recibe su parte por separado."],
-  ["Cada uno entrega y cobra lo suyo", "Pagás directo a cada distribuidor y seguís cada entrega desde tu celular."],
+  ["Varios distribuidores pueden entregarte tu pedido", ""],
+  ["El distribuidor te entrega y cobra", "Estarás informado del momento de la entrega."],
 ];
 
 export default async function Mayoristas() {
@@ -31,7 +31,7 @@ export default async function Mayoristas() {
         <p className="text-sm font-semibold text-lima">Michimi Mayoristas</p>
         <h1 className="mt-2 max-w-3xl text-3xl font-bold md:text-4xl">Abastecé tu negocio con productos a precio mayorista</h1>
         <p className="mt-3 max-w-2xl text-white/80">
-          Despensas, autoservicios, supermercados, copetines, comedores y kioscos piden desde acá. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.
+          Despensas, autoservicios, supermercados, copetines, comedores y kioscos desde acá pueden hacer su pedido. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           {orgs.length > 0 ? (
@@ -67,7 +67,7 @@ export default async function Mayoristas() {
             <li key={t} className="rounded-card border border-line bg-card p-4">
               <span className="text-sm font-bold text-lima-deep">{i + 1}</span>
               <h3 className="mt-1 font-semibold">{t}</h3>
-              <p className="mt-1 text-sm text-ink-soft">{d}</p>
+              {d && <p className="mt-1 text-sm text-ink-soft">{d}</p>}
             </li>
           ))}
         </ol>
@@ -85,9 +85,7 @@ export default async function Mayoristas() {
         <div className="rounded-card border border-line bg-card p-4">
           <h2 className="font-semibold">Para distribuidores</h2>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-soft">
-            <li>Pedidos ordenados en vez de mensajes sueltos de WhatsApp.</li>
-            <li>Tus precios privados y tus clientes los ves solo vos.</li>
-            <li>Seguís facturando, cobrando y entregando como siempre.</li>
+            <li>Un nuevo canal de ventas para reforzar tu canal de preventa.</li>
           </ul>
         </div>
         <div className="rounded-card border border-line bg-card p-4">
@@ -96,6 +94,7 @@ export default async function Mayoristas() {
             <li>Catálogo maestro único de tus productos.</li>
             <li>Distribuidores autorizados por zona, con exclusividad y vigencia.</li>
             <li>Cobertura visible por departamento.</li>
+            <li>Posibilidad de hacer promociones dirigidas.</li>
           </ul>
         </div>
       </section>
