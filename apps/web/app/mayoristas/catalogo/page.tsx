@@ -24,8 +24,8 @@ export default async function Catalogo({ searchParams }: { searchParams: SP }) {
   if (!current) {
     return (
       <div className="rounded-card border border-dashed border-line p-8 text-center">
-        <p className="text-ink-soft">Para ver el catálogo mayorista necesitás un comercio registrado con al menos una sucursal.</p>
-        <Link href="/mayoristas/registro?tipo=minorista" className="btn-primary mt-4">Registrar mi comercio</Link>
+        <p className="text-ink-soft">Para ver el catálogo cargá primero tu local con su dirección: así sabemos en qué departamento estás y qué distribuidores te entregan.</p>
+        <Link href="/mayoristas/comercio" className="btn-primary mt-4">Cargar mi local</Link>
       </div>
     );
   }
@@ -71,7 +71,7 @@ export default async function Catalogo({ searchParams }: { searchParams: SP }) {
 
       {rows.length === 0 && (
         <p className="rounded-card border border-dashed border-line p-8 text-center text-ink-soft">
-          {sp.q || sp.cat ? "No encontramos productos con esa búsqueda para tu sucursal." : "Todavía no hay distribuidores con cobertura en tu departamento."}
+          {sp.q || sp.cat ? "No encontramos productos con esa búsqueda para tu sucursal." : `Todavía ningún distribuidor cargó productos para ${current.region}. Apenas uno lo haga, los vas a ver acá.`}
         </p>
       )}
 

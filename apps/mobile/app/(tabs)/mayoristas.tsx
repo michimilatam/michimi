@@ -68,7 +68,7 @@ export default function Mayoristas() {
               <Hint tone="box">Te falta cargar tu local. Tocá acá para marcarlo en el mapa: sin local no ves el catálogo.</Hint>
             </Pressable>
           )}
-          {o.status === "pendiente" && <Text style={s.soft}>Estamos revisando tus datos. Te avisamos por la app cuando quede aprobado.</Text>}
+          {o.status === "pendiente" && <Text style={s.soft}>{o.kind === "minorista" ? "Estamos revisando tus datos. Mientras tanto podés ver en el Catálogo los productos que se entregan en tu departamento; los precios aparecen cuando te aprobemos." : "Estamos revisando tus datos. Te avisamos por la app cuando quede aprobado."}</Text>}
           {o.status_reason && o.status !== "aprobada" && <Text style={s.error}>{o.status_reason}</Text>}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {links(o).map(([label, go]) => (

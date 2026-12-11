@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { b2bErrorMessage, parseCi, parseRuc, RETAIL_TYPES } from "@michimi/core";
+import * as Location from "expo-location";
+import { b2bErrorMessage, COUNTRIES, parseCi, parseRuc, RETAIL_TYPES } from "@michimi/core";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui";
 import { Hint } from "@/components/b2b";
@@ -23,7 +24,19 @@ export default function Registro() {
     return () => { alive = false; };
   }, []);
   const [doc, setDoc] = useState<"ruc" | "ci">("ruc");
-  const [f, setF] = useState({ ruc: "", ci: "", legal: "", trade: "", type: "", phone: "", email: "" });
+  const [f, setF] = useState({ ruc: "", ci: "", legal: "", trade: "", type: "", phone: "", email: "", address: "", city: "", region: "" });
+  const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  async function locate() {
+    setError(null); setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") { setLocating(false); return setError("Sin permiso de ubicación. Podés seguir igual: después lo marcás en el mapa."); }
+      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      setPos({ lat: p.coords.latitude, lng: p.coords.longitude });
+    } catch { setError("No pudimos leer tu ubicación. Podés seguir igual: después lo marcás en el mapa."); }
+    setLocating(false);
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
@@ -39,14 +52,23 @@ export default function Registro() {
     if (legal.length < 2) return setError(useCi ? "Escribí tu nombre completo, como figura en la cédula." : "Escribí la razón social, como figura en tu constancia de RUC.");
     if (!f.type) return setError("Tocá el tipo de negocio que más se parece al tuyo.");
     if (f.phone.replace(/\D/g, "").length < 6) return setError("Escribí un teléfono para que podamos llamarte si falta algún dato.");
+    if (!f.region) return setError("Tocá el departamento donde está tu local.");
+    if (f.city.trim().length < 2) return setError("Escribí la ciudad del local.");
+    if (f.address.trim().length < 5) return setError("Escribí la dirección del local: calle y número, o una referencia.");
     setBusy(true);
     const { data, error } = await supabase.rpc("b2b_register_org", {
       p_kind: "minorista", p_legal_name: legal, p_trade_name: f.trade.trim() || legal, p_ruc: ruc?.ruc ?? null, p_ruc_dv: ruc?.dv ?? null, p_ci: ci,
       p_phone: f.phone, p_email: f.email, p_retail_type: f.type,
     });
+    if (error || !data) { setBusy(false); return setError(b2bErrorMessage(error?.message)); }
+    // El local principal se crea en el mismo paso: sin pantalla extra.
+    const { error: be } = await supabase.from("b2b_branches").insert({
+      org_id: data, name: "Casa central", address: f.address.trim(), region: f.region, city: f.city.trim(), contact_phone: f.phone,
+      ...(pos ? { location: `SRID=4326;POINT(${pos.lng} ${pos.lat})` } : {}),
+    });
     setBusy(false);
-    if (error || !data) return setError(b2bErrorMessage(error?.message));
-    router.replace(`/mayoristas/sucursal?org=${data}&nuevo=1`);
+    if (be) return router.replace(`/mayoristas/sucursal?org=${data}&nuevo=1`);
+    router.replace("/mayoristas");
   }
 
   const field = (label: string, k: keyof typeof f, hint: string, extra: Partial<React.ComponentProps<typeof TextInput>> = {}) => (
@@ -59,9 +81,9 @@ export default function Registro() {
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-      <Text style={s.soft}>Paso 1 de 2 · Tus datos</Text>
+
       <Text style={s.h1}>Registrá tu negocio</Text>
-      <Hint tone="box">Tarda unos 3 minutos. Tené a mano tu RUC o tu cédula. En el paso 2 marcás dónde está tu local, mejor si estás ahí.</Hint>
+      <Hint tone="box">Tarda unos 2 minutos. Tené a mano tu RUC o tu cédula. Si estás en tu local, mejor: tocás un botón y marcamos dónde está.</Hint>
 
       <Text style={{ fontWeight: "600", fontSize: 16 }}>¿Tu negocio tiene RUC?</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>
@@ -87,8 +109,23 @@ export default function Registro() {
       </View>
       {field("Teléfono", "phone", "Te llamamos a este número solo si hay que revisar algún dato. Mejor si tiene WhatsApp.", { keyboardType: "phone-pad", placeholder: "0981 123456" })}
       {field("Correo (opcional)", "email", "Ahí te avisamos cuando tu negocio quede aprobado. Si no usás correo, dejalo vacío: el aviso también llega a la app.", { keyboardType: "email-address", autoCapitalize: "none" })}
+      <Text style={[s.h2, { marginTop: 8 }]}>Tu local</Text>
+      <Text style={{ fontWeight: "600", fontSize: 16 }}>Departamento</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {COUNTRIES.PY.regions.map((r) => (
+          <Pressable key={r} onPress={() => set("region")(r)} style={[{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 }, f.region === r ? { backgroundColor: c.ink, borderColor: c.ink } : { borderColor: c.line, backgroundColor: c.card }]}>
+            <Text style={{ color: f.region === r ? "#fff" : c.ink }}>{r}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {field("Ciudad", "city", "Donde está el local.", { autoCapitalize: "words", placeholder: "Luque" })}
+      {field("Dirección", "address", "Calle y número, o una referencia que el repartidor entienda.", { placeholder: "Mcal. López 1234 c/ Brasil" })}
+      <Pressable onPress={locate} disabled={locating} style={[s.btn, { height: 52 }, pos ? s.btnGhost : s.btnPrimary]}>
+        <Text style={s.btnText}>{locating ? "Buscando…" : pos ? "📍 Ubicación marcada ✓" : "📍 Estoy en mi local: usar mi ubicación"}</Text>
+      </Pressable>
+      <Hint>Opcional, pero acelera la aprobación. Si no estás en el local, seguí igual: después lo marcás en el mapa desde Cuenta.</Hint>
       {error && <Hint tone="error">{error}</Hint>}
-      <Button title={busy ? "Enviando…" : "Siguiente: marcar mi local"} onPress={submit} disabled={busy} />
+      <Button title={busy ? "Enviando…" : "Registrar mi negocio"} onPress={submit} disabled={busy} />
       <Hint>Al registrarte declarás que los datos son verdaderos y que podés representar a este negocio. Revisamos los datos antes de habilitar las compras.</Hint>
     </ScrollView>
   );
