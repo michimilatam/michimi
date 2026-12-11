@@ -33,7 +33,7 @@ Uso:
   python catalogo_local.py --todos            (procesa todas las invitaciones con web cargada)
 
   --solo-ver   no carga nada en Michimi; guarda catalogo_<codigo>.json para revisar.
-  --max N      máximo de productos por comercio (por defecto 300).
+  --max N      máximo de productos por comercio (por defecto 1000).
 """
 from __future__ import annotations
 
@@ -427,18 +427,22 @@ class Web:
                 with urllib.request.urlopen(req, timeout=25) as r:
                     return r.read().decode(r.headers.get_content_charset() or "utf-8", "replace")
             except urllib.error.HTTPError as e:
-                if e.code == 429 and intento < 3:        # "demasiados pedidos": esperamos lo que pide la web y reintentamos
+                if e.code in (429, 502, 503, 504) and intento < 3:   # "demasiados pedidos" o web caída un momento: esperamos y reintentamos
                     try:
                         espera = min(int(e.headers.get("Retry-After") or 0), 60)
                     except ValueError:
                         espera = 0
                     espera = espera or 10 * (intento + 1)
-                    log(f"   la web pidió esperar (429): reintento en {espera} s…")
+                    log(f"   la web pidió esperar ({e.code}): reintento en {espera} s…")
                     time.sleep(espera)
                     continue
                 log(f"   no se pudo leer {url}: {e}")
                 return None
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                if intento < 1:                          # un corte de internet de segundos no debe dejar la tienda en 0
+                    log(f"   no se pudo leer {url} ({e}): reintento en 15 s…")
+                    time.sleep(15)
+                    continue
                 log(f"   no se pudo leer {url}: {e}")
                 return None
         return None
@@ -684,7 +688,7 @@ Respondé solo JSON:
 # ---------------------------------------------------------------- fuentes
 def desde_shopify(w: Web, maximo: int) -> list[dict] | None:
     out = []
-    for page in range(1, 5):
+    for page in range(1, min(maximo // 250 + 2, 21)):     # antes cortaba en 4 páginas (1.000 productos)
         t = w.get(f"{w.base}/products.json?limit=250&page={page}", json_ok=True)
         if not t:
             return out or None
@@ -714,7 +718,7 @@ def desde_shopify(w: Web, maximo: int) -> list[dict] | None:
 
 def desde_woocommerce(w: Web, maximo: int) -> list[dict] | None:
     out = []
-    for page in range(1, 11):
+    for page in range(1, min(maximo // 100 + 2, 31)):     # antes cortaba en 10 páginas (1.000 productos)
         t = w.get(f"{w.base}/wp-json/wc/store/v1/products?per_page=100&page={page}", json_ok=True)
         if not t:
             return out or None
@@ -936,7 +940,7 @@ def main():
     ap.add_argument("--todos", action="store_true", help="todas las invitaciones con web cargada")
     ap.add_argument("--rubro", default="hogar", help="rubro del comercio: hogar, moda, belleza, tecnología, deportes…")
     ap.add_argument("--modelo", default="qwen2.5:7b")
-    ap.add_argument("--max", type=int, default=300)
+    ap.add_argument("--max", type=int, default=1000)
     ap.add_argument("--solo-ver", action="store_true", help="no carga en Michimi; guarda un JSON")
     a = ap.parse_args()
 
