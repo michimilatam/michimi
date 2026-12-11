@@ -1,11 +1,12 @@
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
-import { ORG_KIND_LABEL, ORG_STATUS_LABEL } from "@michimi/core";
+import { isOnlyRetailer, ORG_KIND_LABEL, ORG_STATUS_LABEL } from "@michimi/core";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
 import { fmtDate, loadBranches, loadMyOrgs, useLoad, WEB, type MyOrg } from "@/lib/b2b";
 import { Hint } from "@/components/b2b";
 import { Button } from "@/components/ui";
+import Catalogo from "@/app/mayoristas/catalogo";
 import { c, s } from "@/lib/theme";
 
 type Aviso = { id: string; title: string; body: string | null; created_at: string };
@@ -37,6 +38,8 @@ export default function Mayoristas() {
     );
   }
   if (!data) return <View style={s.screen} />;
+  // Un negocio (solo comercio) entra directo a los productos que tiene a disposición; el panel queda para distribuidoras y marcas.
+  if (isOnlyRetailer(data.orgs.map((o) => o.kind)) && data.orgs.every((o) => data.withBranch.has(o.id))) return <Catalogo />;
 
   const links = (o: MyOrg): Link[] =>
     o.kind === "minorista" ? [["Catálogo", () => router.push("/mayoristas/catalogo")], ["Carrito", () => router.push("/mayoristas/carrito")], ["Mis pedidos", () => router.push("/mayoristas/pedidos")], ["Mi negocio y locales", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]

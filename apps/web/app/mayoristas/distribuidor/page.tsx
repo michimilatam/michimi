@@ -146,7 +146,7 @@ async function Ofertas({ orgId, canEdit }: { orgId: string; canEdit: boolean }) 
       {canEdit && <CreateProduct orgId={orgId} brands={myBrands} categories={(cats ?? []) as { slug: string; label: string }[]} />}
       {canEdit && options.length > 0 && <NewOffer orgId={orgId} options={options} />}
       {canEdit && <ImportOffers orgId={orgId} />}
-      <ProductList offers={mine} canEdit={canEdit} brands={myBrands.map((b) => ({ id: b.id, label: b.name }))}
+      <ProductList orgId={orgId} offers={mine} canEdit={canEdit}
         categories={((cats ?? []) as { slug: string; label: string }[]).map((c) => ({ id: c.slug, label: c.label }))} />
     </section>
   );

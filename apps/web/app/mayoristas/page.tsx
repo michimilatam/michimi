@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ORG_KIND_LABEL, ORG_STATUS_LABEL } from "@michimi/core";
+import { isOnlyRetailer, ORG_KIND_LABEL, ORG_STATUS_LABEL } from "@michimi/core";
+import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 import { myOrgs } from "@/lib/b2b";
 
@@ -21,6 +22,8 @@ export default async function Mayoristas() {
   const supabase = await supabaseServer();
   const { data: u } = await supabase.auth.getUser();
   const orgs = u.user ? await myOrgs(supabase, u.user.id) : [];
+  // El comercio no ve la portada: entra directo a los productos que tiene a disposición.
+  if (isOnlyRetailer(orgs.map((o) => o.kind))) redirect("/mayoristas/catalogo");
 
   return (
     <div className="space-y-10">
