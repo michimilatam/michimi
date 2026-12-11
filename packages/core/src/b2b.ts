@@ -15,10 +15,25 @@ export type OrgStatus = "pendiente" | "aprobada" | "suspendida" | "rechazada";
 
 export const ORG_KIND_LABEL: Record<OrgKind, string> = {
   operador: "Operador",
-  fabricante: "Marca / fabricante",
+  fabricante: "Marca, importadora o representante",
   distribuidor: "Distribuidor",
   minorista: "Comercio",
 };
+
+/** Cómo se nombra "lo mío" en los menús según el tipo: el distribuidor ve "Mi distribuidora", no "Mi negocio". */
+export const ORG_MINE_LABEL: Record<OrgKind, string> = {
+  operador: "Mi operador",
+  fabricante: "Mi marca / importadora",
+  distribuidor: "Mi distribuidora",
+  minorista: "Mi negocio",
+};
+
+/** Etiqueta del menú para las organizaciones del usuario; si tiene de varios tipos, "Mis organizaciones". */
+export function orgsMenuLabel(kinds: readonly OrgKind[]): string | null {
+  const set = [...new Set(kinds)];
+  if (set.length === 0) return null;
+  return set.length === 1 ? ORG_MINE_LABEL[set[0]!] : "Mis organizaciones";
+}
 
 export const ORG_STATUS_LABEL: Record<OrgStatus, string> = {
   pendiente: "En revisión",

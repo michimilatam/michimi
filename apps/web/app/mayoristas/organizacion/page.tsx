@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ORG_KIND_LABEL, ORG_STATUS_LABEL, orgDocLabel, RETAIL_TYPES } from "@michimi/core";
+import { ORG_KIND_LABEL, ORG_STATUS_LABEL, orgDocLabel, orgsMenuLabel, RETAIL_TYPES } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { myOrgs } from "@/lib/b2b";
 import { OrgForm } from "../comercio/Forms";
 
-export const metadata: Metadata = { title: "Mi negocio en Mayoristas", robots: { index: false } };
+export const metadata: Metadata = { title: "Mis datos en Mayoristas", robots: { index: false } };
 
-/** Desde el menú de la cuenta: editar los datos de cada negocio registrado en Mayoristas. */
+/** Desde el menú de la cuenta: editar los datos de cada organización (comercio, distribuidora o marca) registrada en Mayoristas. */
 export default async function Organizacion() {
   const supabase = await supabaseServer();
   const { data: u } = await supabase.auth.getUser();
@@ -24,7 +24,7 @@ export default async function Organizacion() {
     <div className="space-y-6">
       <header>
         <Link href="/mayoristas/panel" className="text-sm text-ink-soft hover:underline">← Panel de Mayoristas</Link>
-        <h1 className="text-2xl font-bold">Mi negocio</h1>
+        <h1 className="text-2xl font-bold">{orgsMenuLabel(orgs.map((o) => o.kind))}</h1>
       </header>
       {orgs.map((o) => {
         const r = (rows ?? []).find((x) => x.id === o.id);

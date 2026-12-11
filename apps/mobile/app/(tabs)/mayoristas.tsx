@@ -40,8 +40,8 @@ export default function Mayoristas() {
 
   const links = (o: MyOrg): Link[] =>
     o.kind === "minorista" ? [["Catálogo", () => router.push("/mayoristas/catalogo")], ["Carrito", () => router.push("/mayoristas/carrito")], ["Mis pedidos", () => router.push("/mayoristas/pedidos")], ["Mi negocio y locales", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
-    : o.kind === "distribuidor" ? [["Pedidos recibidos", () => router.push(`/mayoristas/recibidos?org=${o.id}`)], ["Vender a un cliente", () => router.push(`/mayoristas/vender?org=${o.id}`)], ["Marcas y zonas", () => router.push(`/mayoristas/marcas?org=${o.id}`)], ["Productos y precios", () => router.push(`/mayoristas/ofertas?org=${o.id}`)], ["Mis datos", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
-    : o.kind === "fabricante" ? [["Acuerdos y cobertura (web)", () => Linking.openURL(`${WEB}/mayoristas/marca?org=${o.id}`)]]
+    : o.kind === "distribuidor" ? [["Pedidos recibidos", () => router.push(`/mayoristas/recibidos?org=${o.id}`)], ["Vender a un cliente", () => router.push(`/mayoristas/vender?org=${o.id}`)], ["Marcas y zonas", () => router.push(`/mayoristas/marcas?org=${o.id}`)], ["Productos y precios", () => router.push(`/mayoristas/ofertas?org=${o.id}`)], ["Mi distribuidora", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
+    : o.kind === "fabricante" ? [["Acuerdos y cobertura (web)", () => Linking.openURL(`${WEB}/mayoristas/marca?org=${o.id}`)], ["Mi marca / importadora", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
     : [["Administración (web)", () => Linking.openURL(`${WEB}/admin?t=mayoristas`)]];
 
   return (

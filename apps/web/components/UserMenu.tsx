@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 /** Avatar con menú: perfil, mensajes y cerrar sesión. */
-export function UserMenu({ userId, name, avatar, admin = false }: { userId: string; name: string; avatar: string | null; admin?: boolean }) {
+export function UserMenu({ userId, name, avatar, admin = false, orgLabel = null }: { userId: string; name: string; avatar: string | null; admin?: boolean; orgLabel?: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export function UserMenu({ userId, name, avatar, admin = false }: { userId: stri
           <Link role="menuitem" href="/mensajes" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Mensajes</Link>
           <Link role="menuitem" href="/publicar" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Publicar</Link>
           <Link role="menuitem" href="/mayoristas/panel" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Mayoristas</Link>
-          <Link role="menuitem" href="/mayoristas/organizacion" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Mi negocio (Mayoristas)</Link>
+          {orgLabel && <Link role="menuitem" href="/mayoristas/organizacion" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">{orgLabel} (Mayoristas)</Link>}
           <Link role="menuitem" href="/pedidos" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Pedidos de presupuesto</Link>
           <Link role="menuitem" href="/verificacion" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Verificar mi identidad</Link>
           <button role="menuitem" onClick={signOut} disabled={busy} className="block w-full border-t border-line px-4 py-2.5 text-left text-[15px] text-bad hover:bg-paper">

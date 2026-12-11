@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ORG_KIND_LABEL, ORG_STATUS_LABEL } from "@michimi/core";
+import { ORG_KIND_LABEL, ORG_STATUS_LABEL, orgsMenuLabel } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { fmtDate, myOrgs } from "@/lib/b2b";
 
@@ -22,7 +22,7 @@ export default async function Panel() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <h1 className="text-2xl font-bold">Mayoristas</h1>
-        {orgs.length > 0 && <Link href="/mayoristas/organizacion" className="btn-ghost h-10 px-4 text-sm">Mi negocio</Link>}
+        {orgs.length > 0 && <Link href="/mayoristas/organizacion" className="btn-ghost h-10 px-4 text-sm">{orgsMenuLabel(orgs.map((o) => o.kind))}</Link>}
       </header>
       {orgs.length === 0 && (
         <div className="rounded-card border border-dashed border-line p-8 text-center">
