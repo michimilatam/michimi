@@ -4,9 +4,13 @@ import { router } from "expo-router";
 import { b2bErrorMessage, parseCi, parseRuc, RETAIL_TYPES } from "@michimi/core";
 import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui";
+import { Hint } from "@/components/b2b";
 import { c, s } from "@/lib/theme";
 
-/** Registro de comercio minorista (mismas reglas que la web: RUC con DV o cédula sin RUC, D-16). */
+/**
+ * Registro de comercio minorista (RUC con DV o cédula sin RUC, D-16). Pensado para quien usa
+ * poco el celular: un paso a la vez, ejemplos en cada campo y errores que dicen qué hacer.
+ */
 export default function Registro() {
   const [doc, setDoc] = useState<"ruc" | "ci">("ruc");
   const [f, setF] = useState({ ruc: "", ci: "", legal: "", trade: "", type: "", phone: "", email: "" });
@@ -19,11 +23,12 @@ export default function Registro() {
     setError(null);
     const ruc = useCi ? null : parseRuc(f.ruc);
     const ci = useCi ? parseCi(f.ci) : null;
-    if (!useCi && !ruc) return setError("Revisá el RUC: escribilo como 80012345-6 (con el dígito verificador).");
-    if (useCi && !ci) return setError("Revisá la cédula: solo números, por ejemplo 1234567.");
+    if (!useCi && !ruc) return setError("El RUC no está bien. Escribilo con el guion y el último número, como en tu factura: 80012345-6. Si no tenés RUC, tocá “Cédula”.");
+    if (useCi && !ci) return setError("La cédula no está bien. Escribí solo los números, sin puntos: 1234567.");
     const legal = f.legal.trim();
-    if (legal.length < 2) return setError(useCi ? "Escribí tu nombre completo." : "Escribí la razón social.");
-    if (!f.type) return setError("Elegí el tipo de comercio.");
+    if (legal.length < 2) return setError(useCi ? "Escribí tu nombre completo, como figura en la cédula." : "Escribí la razón social, como figura en tu constancia de RUC.");
+    if (!f.type) return setError("Tocá el tipo de negocio que más se parece al tuyo.");
+    if (f.phone.replace(/\D/g, "").length < 6) return setError("Escribí un teléfono para que podamos llamarte si falta algún dato.");
     setBusy(true);
     const { data, error } = await supabase.rpc("b2b_register_org", {
       p_kind: "minorista", p_legal_name: legal, p_trade_name: f.trade.trim() || legal, p_ruc: ruc?.ruc ?? null, p_ruc_dv: ruc?.dv ?? null, p_ci: ci,
@@ -34,43 +39,47 @@ export default function Registro() {
     router.replace(`/mayoristas/sucursal?org=${data}&nuevo=1`);
   }
 
-  const field = (label: string, k: keyof typeof f, extra: Partial<React.ComponentProps<typeof TextInput>> = {}) => (
+  const field = (label: string, k: keyof typeof f, hint: string, extra: Partial<React.ComponentProps<typeof TextInput>> = {}) => (
     <View style={{ gap: 4 }}>
-      <Text style={{ fontWeight: "600" }}>{label}</Text>
-      <TextInput value={f[k]} onChangeText={set(k)} style={s.field} {...extra} />
+      <Text style={{ fontWeight: "600", fontSize: 16 }}>{label}</Text>
+      <TextInput value={f[k]} onChangeText={set(k)} style={[s.field, { height: 52, fontSize: 18 }]} {...extra} />
+      <Hint>{hint}</Hint>
     </View>
   );
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-      <Text style={s.h1}>Registrá tu comercio</Text>
-      <Text style={s.soft}>Revisamos los datos antes de habilitar compras. Te avisamos cuando quede aprobado.</Text>
-      <Text style={{ fontWeight: "600" }}>¿Con qué documento registrás el comercio?</Text>
+      <Text style={s.soft}>Paso 1 de 2 · Tus datos</Text>
+      <Text style={s.h1}>Registrá tu negocio</Text>
+      <Hint tone="box">Tarda unos 3 minutos. Tené a mano tu RUC o tu cédula. En el paso 2 marcás dónde está tu local, mejor si estás ahí.</Hint>
+
+      <Text style={{ fontWeight: "600", fontSize: 16 }}>¿Tu negocio tiene RUC?</Text>
       <View style={{ flexDirection: "row", gap: 8 }}>
         {(["ruc", "ci"] as const).map((d) => (
-          <Pressable key={d} accessibilityRole="button" accessibilityState={{ selected: doc === d }} onPress={() => setDoc(d)} style={[s.btn, { flex: 1 }, doc === d ? s.btnPrimary : s.btnGhost]}>
-            <Text style={s.btnText}>{d === "ruc" ? "RUC" : "Cédula (sin RUC)"}</Text>
+          <Pressable key={d} accessibilityRole="button" accessibilityState={{ selected: doc === d }} onPress={() => setDoc(d)} style={[s.btn, { flex: 1, height: 52 }, doc === d ? s.btnPrimary : s.btnGhost]}>
+            <Text style={s.btnText}>{d === "ruc" ? "Sí, tengo RUC" : "No, uso mi cédula"}</Text>
           </Pressable>
         ))}
       </View>
       {useCi
-        ? <>{field("Número de cédula", "ci", { keyboardType: "number-pad", placeholder: "1234567" })}<Text style={[s.soft, { fontSize: 12 }]}>Solo números. Si después sacás RUC, escribinos y lo cambiamos.</Text></>
-        : field("RUC con dígito verificador", "ruc", { keyboardType: "numbers-and-punctuation", placeholder: "80012345-6" })}
-      {field(useCi ? "Nombre completo (como en la cédula)" : "Razón social", "legal")}
-      {field("Nombre comercial (cómo te conocen)", "trade")}
-      <Text style={{ fontWeight: "600" }}>Tipo de comercio</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        ? field("Número de cédula", "ci", "Solo los números, sin puntos. Si más adelante sacás RUC, nos avisás y lo cambiamos.", { keyboardType: "number-pad", placeholder: "1234567" })
+        : field("RUC", "ruc", "Está en tus facturas o en la constancia de RUC. Escribilo con el guion y el último número (dígito verificador).", { keyboardType: "numbers-and-punctuation", placeholder: "80012345-6" })}
+      {field(useCi ? "Tu nombre completo" : "Razón social", "legal", useCi ? "Como figura en tu cédula." : "El nombre que figura en la constancia de RUC. Si sos persona física, es tu nombre.", { autoCapitalize: "words" })}
+      {field("Nombre del negocio", "trade", "El nombre del cartel, cómo te conocen los clientes. Si no tiene, dejalo vacío.", { placeholder: "Despensa Don Pedro", autoCapitalize: "words" })}
+
+      <Text style={{ fontWeight: "600", fontSize: 16 }}>¿Qué tipo de negocio es?</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {RETAIL_TYPES.map((t) => (
-          <Pressable key={t} onPress={() => set("type")(t)} style={[{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }, f.type === t ? { backgroundColor: c.ink, borderColor: c.ink } : { borderColor: c.line, backgroundColor: c.card }]}>
-            <Text style={{ color: f.type === t ? "#fff" : c.ink, fontWeight: "600" }}>{t}</Text>
+          <Pressable key={t} onPress={() => set("type")(t)} style={[{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10 }, f.type === t ? { backgroundColor: c.ink, borderColor: c.ink } : { borderColor: c.line, backgroundColor: c.card }]}>
+            <Text style={{ color: f.type === t ? "#fff" : c.ink, fontWeight: "600", fontSize: 15 }}>{t}</Text>
           </Pressable>
         ))}
       </View>
-      {field("Teléfono", "phone", { keyboardType: "phone-pad", placeholder: "0981 123456" })}
-      {field("Correo", "email", { keyboardType: "email-address", autoCapitalize: "none" })}
-      {error && <Text style={s.error}>{error}</Text>}
-      <Button title={busy ? "Enviando…" : "Enviar registro"} onPress={submit} disabled={busy} />
-      <Text style={[s.soft, { fontSize: 12 }]}>Al registrarte declarás que los datos son verdaderos y que podés representar a este comercio.</Text>
+      {field("Teléfono", "phone", "Te llamamos a este número solo si hay que revisar algún dato. Mejor si tiene WhatsApp.", { keyboardType: "phone-pad", placeholder: "0981 123456" })}
+      {field("Correo (opcional)", "email", "Ahí te avisamos cuando tu negocio quede aprobado. Si no usás correo, dejalo vacío: el aviso también llega a la app.", { keyboardType: "email-address", autoCapitalize: "none" })}
+      {error && <Hint tone="error">{error}</Hint>}
+      <Button title={busy ? "Enviando…" : "Siguiente: marcar mi local"} onPress={submit} disabled={busy} />
+      <Hint>Al registrarte declarás que los datos son verdaderos y que podés representar a este negocio. Revisamos los datos antes de habilitar las compras.</Hint>
     </ScrollView>
   );
 }

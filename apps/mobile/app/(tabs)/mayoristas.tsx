@@ -3,40 +3,44 @@ import { router } from "expo-router";
 import { ORG_KIND_LABEL, ORG_STATUS_LABEL } from "@michimi/core";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/lib/useSession";
-import { fmtDate, loadMyOrgs, useLoad, WEB, type MyOrg } from "@/lib/b2b";
+import { fmtDate, loadBranches, loadMyOrgs, useLoad, WEB, type MyOrg } from "@/lib/b2b";
+import { Hint } from "@/components/b2b";
 import { Button } from "@/components/ui";
 import { c, s } from "@/lib/theme";
 
 type Aviso = { id: string; title: string; body: string | null; created_at: string };
 type Link = [string, () => void];
 
+const PITCH = "Despensas, autoservicios, supermercados, copetines, comedores y kioscos piden en un solo lugar. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.";
+
 /** Panel de Mayoristas: un bloque por organización con los accesos que corresponden a su tipo. */
 export default function Mayoristas() {
   const { user, ready } = useSession();
   const { data } = useLoad(async () => {
     if (!user) return null;
-    const [orgs, { data: avisos }] = await Promise.all([
+    const [orgs, branches, { data: avisos }] = await Promise.all([
       loadMyOrgs(user.id),
+      loadBranches(),
       supabase.from("b2b_notifications").select("id,title,body,created_at").order("created_at", { ascending: false }).limit(10),
     ]);
-    return { orgs, avisos: (avisos ?? []) as Aviso[] };
+    return { orgs, withBranch: new Set(branches.map((b) => b.org_id)), avisos: (avisos ?? []) as Aviso[] };
   }, [user?.id]);
 
   if (!ready) return null;
   if (!user) {
     return (
       <View style={[s.screen, s.pad]}>
-        <Text style={s.h1}>Mayoristas</Text>
-        <Text style={s.body}>Comercios que compran a distribuidoras con precios mayoristas, en un solo carrito.</Text>
-        <Button title="Ingresar" onPress={() => router.push("/ingresar")} />
+        <Text style={s.h1}>Abastecé tu negocio con varias marcas a precio mayorista</Text>
+        <Text style={s.body}>{PITCH}</Text>
+        <Button title="Ingresar para registrar mi negocio" onPress={() => router.push("/ingresar")} />
       </View>
     );
   }
   if (!data) return <View style={s.screen} />;
 
   const links = (o: MyOrg): Link[] =>
-    o.kind === "minorista" ? [["Catálogo", () => router.push("/mayoristas/catalogo")], ["Carrito", () => router.push("/mayoristas/carrito")], ["Mis pedidos", () => router.push("/mayoristas/pedidos")], ["Agregar sucursal", () => router.push(`/mayoristas/sucursal?org=${o.id}`)]]
-    : o.kind === "distribuidor" ? [["Pedidos recibidos", () => router.push(`/mayoristas/recibidos?org=${o.id}`)], ["Vender a un cliente", () => router.push(`/mayoristas/vender?org=${o.id}`)], ["Ofertas y precios (web)", () => Linking.openURL(`${WEB}/mayoristas/distribuidor?org=${o.id}&t=ofertas`)]]
+    o.kind === "minorista" ? [["Catálogo", () => router.push("/mayoristas/catalogo")], ["Carrito", () => router.push("/mayoristas/carrito")], ["Mis pedidos", () => router.push("/mayoristas/pedidos")], ["Mi negocio y locales", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
+    : o.kind === "distribuidor" ? [["Pedidos recibidos", () => router.push(`/mayoristas/recibidos?org=${o.id}`)], ["Vender a un cliente", () => router.push(`/mayoristas/vender?org=${o.id}`)], ["Ofertas y precios", () => router.push(`/mayoristas/ofertas?org=${o.id}`)], ["Mis datos", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
     : o.kind === "fabricante" ? [["Acuerdos y cobertura (web)", () => Linking.openURL(`${WEB}/mayoristas/marca?org=${o.id}`)]]
     : [["Administración (web)", () => Linking.openURL(`${WEB}/admin?t=mayoristas`)]];
 
@@ -44,7 +48,8 @@ export default function Mayoristas() {
     <ScrollView style={s.screen} contentContainerStyle={s.pad}>
       {data.orgs.length === 0 && (
         <View style={[s.card, { gap: 10 }]}>
-          <Text style={s.body}>Todavía no sos parte de ningún comercio, distribuidora o marca.</Text>
+          <Text style={s.h2}>Abastecé tu negocio con varias marcas a precio mayorista</Text>
+          <Text style={s.body}>{PITCH}</Text>
           <Button title="Registrar mi comercio" onPress={() => router.push("/mayoristas/registro")} />
           <Button title="Soy distribuidor (web)" kind="ghost" onPress={() => Linking.openURL(`${WEB}/mayoristas/registro?tipo=distribuidor`)} />
         </View>
@@ -58,7 +63,12 @@ export default function Mayoristas() {
             </View>
             <Text style={{ fontWeight: "700", fontSize: 12, color: c.ink, backgroundColor: o.status === "aprobada" ? c.lima : c.paper, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: "flex-start", overflow: "hidden" }}>{ORG_STATUS_LABEL[o.status]}</Text>
           </View>
-          {o.status === "pendiente" && <Text style={s.soft}>Estamos revisando los datos.</Text>}
+          {o.kind === "minorista" && !data.withBranch.has(o.id) && (
+            <Pressable onPress={() => router.push(`/mayoristas/sucursal?org=${o.id}&nuevo=1`)}>
+              <Hint tone="box">Te falta cargar tu local. Tocá acá para marcarlo en el mapa: sin local no ves el catálogo.</Hint>
+            </Pressable>
+          )}
+          {o.status === "pendiente" && <Text style={s.soft}>Estamos revisando tus datos. Te avisamos por la app cuando quede aprobado.</Text>}
           {o.status_reason && o.status !== "aprobada" && <Text style={s.error}>{o.status_reason}</Text>}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {links(o).map(([label, go]) => (

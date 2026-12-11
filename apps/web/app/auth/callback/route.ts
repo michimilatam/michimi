@@ -10,7 +10,15 @@ export async function GET(request: Request) {
   if (code) {
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(safeNext, url.origin));
+    if (!error) {
+      // Quien tiene un negocio en Mayoristas entra directo a su panel (salvo que viniera a otra página).
+      if (safeNext === "/") {
+        const { data: u } = await supabase.auth.getUser();
+        const { count } = u.user ? await supabase.from("b2b_members").select("org_id", { count: "exact", head: true }).eq("user_id", u.user.id) : { count: 0 };
+        if (count) return NextResponse.redirect(new URL("/mayoristas/panel", url.origin));
+      }
+      return NextResponse.redirect(new URL(safeNext, url.origin));
+    }
   }
   return NextResponse.redirect(new URL("/ingresar?error=1", url.origin));
 }

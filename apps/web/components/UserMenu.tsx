@@ -47,6 +47,7 @@ export function UserMenu({ userId, name, avatar, admin = false }: { userId: stri
           <Link role="menuitem" href="/mensajes" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Mensajes</Link>
           <Link role="menuitem" href="/publicar" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Publicar</Link>
           <Link role="menuitem" href="/mayoristas/panel" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Mayoristas</Link>
+          <Link role="menuitem" href="/mayoristas/organizacion" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Mi negocio (Mayoristas)</Link>
           <Link role="menuitem" href="/pedidos" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Pedidos de presupuesto</Link>
           <Link role="menuitem" href="/verificacion" onClick={() => setOpen(false)} className="block px-4 py-2.5 text-[15px] hover:bg-paper">Verificar mi identidad</Link>
           <button role="menuitem" onClick={signOut} disabled={busy} className="block w-full border-t border-line px-4 py-2.5 text-left text-[15px] text-bad hover:bg-paper">
