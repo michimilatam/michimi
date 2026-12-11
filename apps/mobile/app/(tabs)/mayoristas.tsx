@@ -12,7 +12,7 @@ import { c, s } from "@/lib/theme";
 type Aviso = { id: string; title: string; body: string | null; created_at: string };
 type Link = [string, () => void];
 
-const PITCH = "Despensas, autoservicios, supermercados, copetines, comedores y kioscos piden desde acá. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.";
+const PITCH = "Despensas, autoservicios, supermercados, copetines, comedores y kioscos desde acá pueden hacer su pedido. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.";
 
 /** Panel de Mayoristas: un bloque por organización con los accesos que corresponden a su tipo. */
 export default function Mayoristas() {
