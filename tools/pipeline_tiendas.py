@@ -24,6 +24,8 @@ ETAPAS
   3. catalogar   Arma el catálogo de las tiendas invitadas, de a --lote por vez
                  (por defecto 20). Es la etapa larga: usa Ollama. Va al azar y
                  primero las que tienen catalogar = si.
+                 Si una tienda que tenía productos da 0 (corte de internet,
+                 bloqueo), queda en la cola y se reintenta hasta 3 veces.
   4. reporte     Genera reporte.csv con link de reclamo, vista previa y cantidad
                  de productos de cada tienda, listo para la etapa de correos.
 
@@ -35,7 +37,7 @@ USO
   python pipeline_tiendas.py catalogar --lote 20
   python pipeline_tiendas.py reporte
 
-  Opciones: --csv otro.csv   --modelo qwen2.5:3b   --max 300 (productos por tienda)
+  Opciones: --csv otro.csv   --modelo qwen2.5:3b   --max 1000 (productos por tienda)
             --minimo 5 (productos mínimos para considerar apta una tienda)
             --nuevos 500 (negocios nuevos por corrida de buscar)
 
@@ -96,8 +98,10 @@ def leer(path: str) -> list[dict]:
 
 def guardar(path: str, filas: list[dict]):
     tmp = path + ".tmp"
+    # Columnas que agregaste vos en Excel (notas, etc.) se conservan al final: nunca se borran.
+    extra = list(dict.fromkeys(k for r in filas for k in r if k and k not in COLUMNAS))
     with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=COLUMNAS, delimiter=";", extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=COLUMNAS + extra, delimiter=";", extrasaction="ignore", restval="")
         w.writeheader()
         w.writerows(filas)
     # nunca deja el CSV a medio escribir. En Windows, OneDrive o Excel a veces
@@ -314,29 +318,37 @@ def plantilla(path: str):
 
 
 # ---------------------------------------------------------------- etapa 1
+def contar(w, ruta: str, por_pagina: int, lista, paginas: int = 10) -> int | None:
+    """Cuenta los productos recorriendo páginas (antes solo miraba la primera: 250 o 100 como tope).
+    None = la web no tiene ese tipo de catálogo."""
+    total = None
+    for page in range(1, paginas + 1):
+        t = w.get(w.base + ruta.format(page), json_ok=True)
+        try:
+            prods = lista(json.loads(t)) if t else None
+        except json.JSONDecodeError:
+            prods = None
+        if prods is None:
+            return total
+        total = (total or 0) + len(prods)
+        if len(prods) < por_pagina:
+            break
+    return total
+
+
 def detectar(web: str) -> tuple[str, str, int]:
     """Devuelve (estado_web, plataforma, productos_estimados) sin usar IA."""
     w = cl.Web(cl.origen(web))
     home = w.get(w.base + "/")
     if home is None:
         return "no responde", "", 0
-    t = w.get(f"{w.base}/products.json?limit=250", json_ok=True)
-    if t:
-        try:
-            prods = json.loads(t).get("products")
-            if prods is not None:
-                return "ok", "shopify", len(prods)
-        except (json.JSONDecodeError, AttributeError):
-            pass
-    t = w.get(f"{w.base}/wp-json/wc/store/v1/products?per_page=100", json_ok=True)
-    if t:
-        try:
-            prods = json.loads(t)
-            if isinstance(prods, list):
-                return "ok", "woocommerce", len(prods)
-        except json.JSONDecodeError:
-            pass
-    urls = cl.urls_de_sitemap(w, 100)
+    n = contar(w, "/products.json?limit=250&page={}", 250, lambda d: d.get("products") if isinstance(d, dict) else None)
+    if n is not None:
+        return "ok", "shopify", n
+    n = contar(w, "/wp-json/wc/store/v1/products?per_page=100&page={}", 100, lambda d: d if isinstance(d, list) else None)
+    if n is not None:
+        return "ok", "woocommerce", n
+    urls = cl.urls_de_sitemap(w, 500)
     if urls:
         return "ok", "sitemap (usa IA)", len(urls)
     return "ok", "sin catálogo", 0
@@ -397,6 +409,14 @@ def invitar(path: str):
 
 
 # ---------------------------------------------------------------- etapa 3
+MAX_INTENTOS = 3
+
+
+def intentos(r: dict) -> int:
+    mt = re.match(r"intento (\d+)", r["error"] or "")
+    return int(mt.group(1)) if mt else 0
+
+
 def catalogar(path: str, modelo: str, maximo: int, lote: int):
     filas = leer(path)
     m = cl.Michimi()
@@ -407,26 +427,38 @@ def catalogar(path: str, modelo: str, maximo: int, lote: int):
     resto = [r for r in elegibles if r["catalogar"].lower() != "si"]
     random.shuffle(marcados)
     random.shuffle(resto)
-    elegibles = marcados + resto
+    # Las que ya fallaron alguna vez van al final, para no trabar el lote con la misma web caída.
+    elegibles = sorted(marcados + resto, key=lambda r: intentos(r) > 0)
     pend, quedan = elegibles[:lote], len(elegibles)
     print(f"{len(marcados)} marcadas con catalogar = si (van primero) · {len(resto)} aptas automáticas")
     print(f"Lote de {len(pend)} tiendas (quedan {quedan} en total)")
     for n, r in enumerate(pend, 1):
         print(f"\n[{n}/{len(pend)}] === {r['nombre']} ===")
         inicio = time.time()
+        prods, motivo = [], ""
         try:
             prods = cl.armar(r["web"], modelo, maximo, r["categoria"] or r["rubro"] or "hogar")
             if prods:
                 m.cargar(r["codigo"], prods)
-            r["productos_cargados"] = str(len(prods))
-            r["con_precio"] = str(sum(1 for p in prods if p["price_amount"]))
-            r["error"] = ""
+            else:
+                motivo = "0 productos"
         except SystemExit as e:      # errores de Supabase: frenan todo (clave, permisos)
             guardar(path, filas)
             raise e
         except Exception as e:
-            r["error"] = str(e)[:200]
+            motivo = str(e)[:150]
             print(f"   error: {e}")
+        r["productos_cargados"] = str(len(prods))
+        r["con_precio"] = str(sum(1 for p in prods if p["price_amount"]))
+        # Una tienda que en "revisar" mostraba productos y ahora da 0 casi siempre es un corte de internet
+        # o un bloqueo momentáneo: queda en la cola y se reintenta en otra corrida (hasta 3 veces).
+        esperaba = int(r["productos_estimados"] or 0) >= 5
+        if motivo and esperaba and intentos(r) + 1 < MAX_INTENTOS:
+            r["error"] = f"intento {intentos(r) + 1}: {motivo}"
+            print(f"   ⚠ {motivo}: queda en la cola para reintentar ({r['error']})")
+            guardar(path, filas)
+            continue
+        r["error"] = f"intento {intentos(r) + 1}: {motivo}" if motivo else ""
         r["catalogado_el"] = time.strftime("%Y-%m-%d %H:%M")
         guardar(path, filas)
         print(f"   {r['productos_cargados'] or 0} productos en {int(time.time() - inicio)} s")
@@ -555,7 +587,7 @@ def main():
     ap.add_argument("etapa", choices=["buscar", "reclasificar", "plantilla", "revisar", "emails", "invitar", "catalogar", "reporte"])
     ap.add_argument("--csv", default="tiendas.csv")
     ap.add_argument("--modelo", default="qwen2.5:7b")
-    ap.add_argument("--max", type=int, default=300)
+    ap.add_argument("--max", type=int, default=1000)
     ap.add_argument("--lote", type=int, default=20)
     ap.add_argument("--minimo", type=int, default=5)
     ap.add_argument("--nuevos", type=int, default=500)
