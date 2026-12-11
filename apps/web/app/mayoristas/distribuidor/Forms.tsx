@@ -24,47 +24,6 @@ function useSave() {
   return { busy, error, save };
 }
 
-export function OfferRow({ o, canEdit }: { o: { id: string; base_price: number; min_qty: number; multiple: number; stock_qty: number | null; status: string; label: string; sku: string }; canEdit: boolean }) {
-  const [edit, setEdit] = useState(false);
-  const { busy, error, save } = useSave();
-  if (!edit) {
-    return (
-      <tr>
-        <td className="p-2">{o.label} <span className="block text-xs text-ink-soft">{o.sku}</span></td>
-        <td className="p-2 tabular-nums">{gs(o.base_price)}</td><td className="p-2">{o.min_qty}</td><td className="p-2">{o.multiple}</td>
-        <td className="p-2">{o.stock_qty ?? "—"}</td><td className="p-2">{o.status}</td>
-        <td className="p-2">{canEdit && <button onClick={() => setEdit(true)} className="underline">Editar</button>}</td>
-      </tr>
-    );
-  }
-  return (
-    <tr>
-      <td className="p-2" colSpan={7}>
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          const price = money(f.get("price"));
-          if (!price) return;
-          const stock = String(f.get("stock") ?? "").trim();
-          save(() => supabaseBrowser().from("b2b_offers").update({
-            base_price: price, min_qty: int(f.get("min"), 1), multiple: int(f.get("mult"), 1), stock_qty: stock === "" ? null : int(stock, 0), status: String(f.get("status")),
-          }).eq("id", o.id), () => setEdit(false));
-        }}>
-          <span className="w-full font-medium">{o.label}</span>
-          <label className="text-xs">Precio de lista<input name="price" defaultValue={o.base_price.toLocaleString("es-PY")} className="field w-32" /></label>
-          <label className="text-xs">Mínimo<input name="min" defaultValue={o.min_qty} className="field w-20" /></label>
-          <label className="text-xs">Múltiplo<input name="mult" defaultValue={o.multiple} className="field w-20" /></label>
-          <label className="text-xs">Stock (vacío = no informo)<input name="stock" defaultValue={o.stock_qty ?? ""} className="field w-24" /></label>
-          <label className="text-xs">Estado<select name="status" defaultValue={o.status} className="field w-auto"><option value="borrador">Borrador</option><option value="publicada">Publicada</option><option value="pausada">Pausada</option></select></label>
-          <button disabled={busy} className="btn-primary h-11">Guardar</button>
-          <button type="button" onClick={() => setEdit(false)} className="btn-ghost h-11">Cancelar</button>
-          {error && <span className="w-full text-bad">{error}</span>}
-        </form>
-      </td>
-    </tr>
-  );
-}
-
 export function NewOffer({ orgId, options }: { orgId: string; options: Opt[] }) {
   const { busy, error, save } = useSave();
   return (

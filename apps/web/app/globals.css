@@ -30,6 +30,9 @@
 html { background: var(--color-paper); color: var(--color-ink); }
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; border-radius: 6px; }
+/* Todo lo que se puede tocar muestra la mano (Tailwind 4 deja los botones con la flecha). */
+a[href], button:not(:disabled), [role="button"], [role="menuitem"], [role="tab"], summary, select, label[for], input[type="checkbox"], input[type="radio"], input[type="file"] { cursor: pointer; }
+button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 /* Quien pide menos movimiento en su sistema no ve transiciones ni animaciones. */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 

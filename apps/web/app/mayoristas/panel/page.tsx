@@ -14,7 +14,7 @@ export default async function Panel() {
 
   const links = (o: (typeof orgs)[number]) =>
     o.kind === "minorista" ? [["Catálogo", `/mayoristas/catalogo`], ["Carrito", `/mayoristas/carrito`], ["Mis pedidos", `/mayoristas/pedidos`], ["Sucursales y equipo", `/mayoristas/comercio?org=${o.id}`]]
-    : o.kind === "distribuidor" ? [["Pedidos recibidos", `/mayoristas/distribuidor?org=${o.id}`], ["Marcas y zonas", `/mayoristas/distribuidor?org=${o.id}&t=acuerdos`], ["Productos y precios", `/mayoristas/distribuidor?org=${o.id}&t=ofertas`], ["Condiciones", `/mayoristas/distribuidor?org=${o.id}&t=condiciones`]]
+    : o.kind === "distribuidor" ? [["Pedidos recibidos", `/mayoristas/distribuidor?org=${o.id}`], ["Marcas y zonas", `/mayoristas/distribuidor?org=${o.id}&t=acuerdos`], ["Catálogo/Ofertas", `/mayoristas/distribuidor?org=${o.id}&t=ofertas`], ["Condiciones", `/mayoristas/distribuidor?org=${o.id}&t=condiciones`]]
     : o.kind === "fabricante" ? [["Acuerdos y cobertura", `/mayoristas/marca?org=${o.id}`]]
     : [["Administración", "/admin?t=mayoristas"]];
 

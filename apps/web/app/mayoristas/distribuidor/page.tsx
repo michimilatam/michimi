@@ -7,7 +7,8 @@ import { fmtDate, gs, myOrgs } from "@/lib/b2b";
 import { RpcAction } from "@/components/b2b/RpcAction";
 import { AddMember } from "../comercio/Forms";
 import { BrandCoverage, CreateProduct, type Dept, type MyBrand } from "./Catalogo";
-import { OfferRow, NewOffer, ImportOffers, ImportPriceRules, NewPriceRule, SettingsForm, PaymentMethodForm, CustomerRow, DeactivateRule, ProposeOrder } from "./Forms";
+import { ProductList, type MyOffer } from "./Productos";
+import { NewOffer, ImportOffers, ImportPriceRules, NewPriceRule, SettingsForm, PaymentMethodForm, CustomerRow, DeactivateRule, ProposeOrder } from "./Forms";
 
 export const metadata: Metadata = { title: "Portal del distribuidor", robots: { index: false } };
 
@@ -40,7 +41,7 @@ export default async function Distribuidor({ searchParams }: { searchParams: SP 
         {org.status !== "aprobada" && <p className="text-sm text-warn">Tu distribuidora está en revisión: los comercios todavía no ven tus ofertas.</p>}
       </header>
       <nav className="flex flex-wrap gap-2">
-        {tab("pedidos", "Pedidos")}{tab("vender", "Vender")}{tab("ofertas", "Ofertas")}{tab("precios", "Precios")}{tab("clientes", "Clientes")}
+        {tab("pedidos", "Pedidos")}{tab("vender", "Vender")}{tab("ofertas", "Catálogo/Ofertas")}{tab("precios", "Precios")}{tab("clientes", "Clientes")}
         {tab("condiciones", "Condiciones")}{tab("acuerdos", "Marcas y zonas")}{tab("comisiones", "Comisiones")}{tab("equipo", "Equipo")}
       </nav>
       {t === "pedidos" && <Pedidos orgId={org.id} estado={sp.estado} />}
@@ -126,7 +127,7 @@ async function Pedidos({ orgId, estado }: { orgId: string; estado?: string }) {
 async function Ofertas({ orgId, canEdit }: { orgId: string; canEdit: boolean }) {
   const supabase = await supabaseServer();
   const [{ data: offers }, { data: ags }, { data: cats }] = await Promise.all([
-    supabase.from("b2b_offers").select("id,base_price,min_qty,multiple,stock_qty,available,status,distributor_sku,price_visibility,lead_days,variant:b2b_variants(master_sku,presentation,barcode,product:b2b_products(name,brand:b2b_brands(name)))").eq("distributor_id", orgId).order("created_at", { ascending: false }),
+    supabase.rpc("b2b_my_offers", { p_distributor: orgId }),
     supabase.rpc("b2b_distributor_brands", { p_distributor: orgId }),
     supabase.from("b2b_categories").select("slug,label").order("position"),
   ]);
@@ -135,7 +136,8 @@ async function Ofertas({ orgId, canEdit }: { orgId: string; canEdit: boolean }) 
   const { data: variants } = brandIds.length
     ? await supabase.from("b2b_variants").select("id,master_sku,presentation,product:b2b_products!inner(name,brand_id,brand:b2b_brands(name))").eq("status", "activo").in("product.brand_id", brandIds).limit(1000)
     : { data: [] };
-  const have = new Set((offers ?? []).map((o) => (o.variant as unknown as { master_sku: string }).master_sku));
+  const mine = (offers ?? []) as MyOffer[];
+  const have = new Set(mine.map((o) => o.master_sku));
   const options = ((variants ?? []) as unknown as { id: string; master_sku: string; presentation: string; product: { name: string; brand: { name: string } } }[])
     .filter((v) => !have.has(v.master_sku)).map((v) => ({ id: v.id, label: `${v.product.brand.name} · ${v.product.name} · ${v.presentation} (${v.master_sku})` }));
   return (
@@ -144,17 +146,8 @@ async function Ofertas({ orgId, canEdit }: { orgId: string; canEdit: boolean }) 
       {canEdit && <CreateProduct orgId={orgId} brands={myBrands} categories={(cats ?? []) as { slug: string; label: string }[]} />}
       {canEdit && options.length > 0 && <NewOffer orgId={orgId} options={options} />}
       {canEdit && <ImportOffers orgId={orgId} />}
-      <div className="overflow-x-auto rounded-card border border-line bg-card">
-        <table className="w-full text-sm">
-          <thead className="text-left text-ink-soft"><tr><th className="p-2">Producto</th><th className="p-2">Precio de lista</th><th className="p-2">Mín.</th><th className="p-2">Múlt.</th><th className="p-2">Stock</th><th className="p-2">Estado</th><th /></tr></thead>
-          <tbody className="divide-y divide-line">
-            {(offers ?? []).map((o) => {
-              const v = o.variant as unknown as { master_sku: string; presentation: string; product: { name: string; brand: { name: string } } };
-              return <OfferRow key={o.id} canEdit={canEdit} o={{ id: o.id, base_price: o.base_price, min_qty: o.min_qty, multiple: o.multiple, stock_qty: o.stock_qty, status: o.status, label: `${v.product.brand.name} · ${v.product.name} · ${v.presentation}`, sku: v.master_sku }} />;
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ProductList offers={mine} canEdit={canEdit} brands={myBrands.map((b) => ({ id: b.id, label: b.name }))}
+        categories={((cats ?? []) as { slug: string; label: string }[]).map((c) => ({ id: c.slug, label: c.label }))} />
     </section>
   );
 }

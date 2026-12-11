@@ -3,13 +3,15 @@ import Link from "next/link";
 import { PRICE_SCOPE_LABEL, roundQty, type PriceScope } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { gs, myBranches } from "@/lib/b2b";
+import { photoUrl } from "@/lib/photo";
+import { PriceLock } from "./PriceLock";
 import { AddToCart, AskCoverage } from "./AddToCart";
 
 export const metadata: Metadata = { title: "Catálogo mayorista", robots: { index: false } };
 
 interface Row {
-  offer_id: string; product_name: string; presentation: string; units_per_pack: number; image_path: string | null; category: string;
-  brand_id: string; brand_name: string; distributor_name: string; unit_price: number; price_scope: string;
+  offer_id: string; variant_id: string; product_name: string; presentation: string; units_per_pack: number; image_path: string | null; category: string;
+  brand_id: string; brand_name: string; distributor_name: string; unit_price: number | null; price_scope: string | null;
   min_qty: number; multiple: number; available: boolean; stock_qty: number | null; lead_days: number;
 }
 
@@ -27,14 +29,15 @@ export default async function Catalogo({ searchParams }: { searchParams: SP }) {
       </div>
     );
   }
-  const [{ data: cats }, catalog, coverage, { data: cart }] = await Promise.all([
+  const [{ data: cats }, catalog, coverage, { data: cart }, { data: org }] = await Promise.all([
     supabase.from("b2b_categories").select("slug,label").order("position"),
-    current.location_verified_at
-      ? supabase.rpc("b2b_catalog", { p_branch: current.id, p_q: sp.q || null, p_category: sp.cat || null, p_brand: sp.marca || null, p_limit: 120 })
-      : Promise.resolve({ data: [] as Row[], error: null }),
+    supabase.rpc("b2b_catalog", { p_branch: current.id, p_q: sp.q || null, p_category: sp.cat || null, p_brand: sp.marca || null, p_limit: 120 }),
     supabase.rpc("b2b_coverage", { p_branch: current.id }),
     supabase.from("b2b_carts").select("id,b2b_cart_items(offer_id,qty)").eq("branch_id", current.id).maybeSingle(),
+    supabase.from("b2b_organizations").select("status").eq("id", current.org_id).maybeSingle(),
   ]);
+  const approved = org?.status === "aprobada";
+  const priced = approved && !!current.location_verified_at;
   const rows = (catalog.data ?? []) as Row[];
   const inCart = new Map(((cart?.b2b_cart_items ?? []) as { offer_id: string; qty: number }[]).map((i) => [i.offer_id, i.qty]));
   const uncovered = ((coverage.data ?? []) as { brand_id: string; brand_name: string; covered: boolean }[]).filter((b) => !b.covered);
@@ -64,33 +67,37 @@ export default async function Catalogo({ searchParams }: { searchParams: SP }) {
         <button className="btn-ghost">Buscar</button>
       </form>
 
-      {!current.location_verified_at && (
-        <p className="rounded-card border border-warn bg-card p-4 text-sm">
-          La ubicación de esta sucursal todavía no está validada. Cuando la validemos vas a ver las marcas y los precios que te corresponden.
-        </p>
-      )}
+      {!priced && <PriceLock approved={approved} located={!!current.location_verified_at} />}
 
-      {current.location_verified_at && rows.length === 0 && (
+      {rows.length === 0 && (
         <p className="rounded-card border border-dashed border-line p-8 text-center text-ink-soft">
-          {sp.q || sp.cat ? "No encontramos productos con esa búsqueda para tu sucursal." : "Todavía no hay distribuidores con cobertura en tu zona."}
+          {sp.q || sp.cat ? "No encontramos productos con esa búsqueda para tu sucursal." : "Todavía no hay distribuidores con cobertura en tu departamento."}
         </p>
       )}
 
       <ul className="divide-y divide-line rounded-card border border-line bg-card">
         {rows.map((r) => (
           <li key={r.offer_id} className="flex flex-wrap items-center gap-3 p-3">
+            <Link href={`/mayoristas/catalogo/${r.variant_id}?sucursal=${current.id}`} className="shrink-0">
+              {r.image_path ? <img src={photoUrl(r.image_path)} alt="" className="h-16 w-16 rounded-lg border border-line object-cover" />
+                : <span className="flex h-16 w-16 items-center justify-center rounded-lg border border-dashed border-line text-[10px] text-ink-soft">Sin foto</span>}
+            </Link>
             <div className="min-w-0 flex-1">
-              <p className="font-semibold">{r.product_name} <span className="font-normal text-ink-soft">· {r.presentation}</span></p>
+              <Link href={`/mayoristas/catalogo/${r.variant_id}?sucursal=${current.id}`} className="font-semibold hover:underline">{r.product_name} <span className="font-normal text-ink-soft">· {r.presentation}</span></Link>
               <p className="text-sm text-ink-soft">
                 {r.brand_name} · Distribuye <b>{r.distributor_name}</b> · Llega en {r.lead_days === 0 ? "el día" : `${r.lead_days} día${r.lead_days > 1 ? "s" : ""}`}
                 {r.min_qty > 1 || r.multiple > 1 ? ` · Mínimo ${r.min_qty}${r.multiple > 1 ? `, de a ${r.multiple}` : ""}` : ""}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-lg font-bold tabular-nums">{gs(r.unit_price)}</p>
-              <p className="text-xs text-ink-soft">{PRICE_SCOPE_LABEL[r.price_scope as PriceScope | "base"] ?? ""}</p>
+              {r.unit_price != null ? (
+                <>
+                  <p className="text-lg font-bold tabular-nums">{gs(r.unit_price)}</p>
+                  <p className="text-xs text-ink-soft">{PRICE_SCOPE_LABEL[r.price_scope as PriceScope | "base"] ?? ""}</p>
+                </>
+              ) : <Link href={`/mayoristas/catalogo/${r.variant_id}?sucursal=${current.id}`} className="text-sm text-ink-soft underline">🔒 {approved ? "Precio al validar tu local" : "Precio al aprobarte"}</Link>}
             </div>
-            {r.available ? (
+            {r.unit_price == null ? null : r.available ? (
               <AddToCart branchId={current.id} offerId={r.offer_id} min={r.min_qty} multiple={r.multiple}
                 initial={inCart.get(r.offer_id) ?? roundQty(r.min_qty, r.min_qty, r.multiple)} inCart={inCart.has(r.offer_id)} />
             ) : <span className="text-sm text-warn">Sin stock</span>}
@@ -98,7 +105,7 @@ export default async function Catalogo({ searchParams }: { searchParams: SP }) {
         ))}
       </ul>
 
-      {current.location_verified_at && uncovered.length > 0 && (
+      {priced && uncovered.length > 0 && (
         <section className="rounded-card border border-line bg-card p-4">
           <h2 className="font-semibold">Marcas sin cobertura en tu zona</h2>
           <p className="text-sm text-ink-soft">Todavía no hay un distribuidor autorizado para tu sucursal. Pedila y le avisamos a la marca.</p>

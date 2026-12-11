@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { b2bErrorMessage, ORG_KIND_LABEL, ORG_MINE_LABEL, ORG_STATUS_LABEL, orgDocLabel, RETAIL_TYPES, type OrgKind, type OrgStatus } from "@michimi/core";
+import { b2bErrorMessage, ORG_KIND_LABEL, ORG_MINE_LABEL, ORG_NAME_LABEL, ORG_STATUS_LABEL, orgDocLabel, RETAIL_TYPES, type OrgKind, type OrgStatus } from "@michimi/core";
 import { supabase } from "@/lib/supabase";
 import { useLoad } from "@/lib/b2b";
 import { Button } from "@/components/ui";
@@ -34,7 +34,7 @@ export default function Organizacion() {
   if (!o) return <View style={[s.screen, s.pad]}><Text style={s.body}>No encontramos esta organización.</Text></View>;
 
   async function save() {
-    if (!f || f.trade.trim().length < 2) return setMsg({ ok: false, text: "Escribí el nombre del negocio." });
+    if (!f || f.trade.trim().length < 2) return setMsg({ ok: false, text: `Escribí el ${ORG_NAME_LABEL[o?.kind ?? "minorista"].toLowerCase()}.` });
     setBusy(true); setMsg(null);
     const { error } = await supabase.from("b2b_organizations").update({
       trade_name: f.trade.trim(), phone: f.phone || null, email: f.email || null, ...(o!.kind === "minorista" ? { retail_type: f.type || null } : {}),
@@ -63,7 +63,7 @@ export default function Organizacion() {
         <Text style={s.soft}>{orgDocLabel(o)}</Text>
         <Hint>Para cambiar la razón social, el RUC o la cédula escribinos: esos datos los revisamos nosotros.</Hint>
       </View>
-      {input("Nombre del negocio", f.trade, (t) => setF({ ...f, trade: t }))}
+      {input(ORG_NAME_LABEL[o.kind], f.trade, (t) => setF({ ...f, trade: t }))}
       {input("Teléfono", f.phone, (t) => setF({ ...f, phone: t }), { keyboardType: "phone-pad" })}
       {input("Correo", f.email, (t) => setF({ ...f, email: t }), { keyboardType: "email-address", autoCapitalize: "none" })}
       {o.kind === "minorista" && (
