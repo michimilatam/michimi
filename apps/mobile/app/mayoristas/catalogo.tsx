@@ -1,16 +1,16 @@
 import { useState } from "react";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { FlatList, Image, Pressable, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { b2bErrorMessage, PRICE_SCOPE_LABEL, roundQty, type PriceScope } from "@michimi/core";
-import { supabase } from "@/lib/supabase";
+import { photoUrl, supabase } from "@/lib/supabase";
 import { gs, loadBranches, useLoad } from "@/lib/b2b";
-import { BranchPicker, Stepper } from "@/components/b2b";
+import { BranchPicker, PriceLock, Stepper } from "@/components/b2b";
 import { Button } from "@/components/ui";
 import { c, s } from "@/lib/theme";
 
 interface Row {
-  offer_id: string; product_name: string; presentation: string; brand_name: string; distributor_name: string;
-  unit_price: number; price_scope: string; min_qty: number; multiple: number; available: boolean; lead_days: number;
+  offer_id: string; variant_id: string; image_path: string | null; product_name: string; presentation: string; brand_name: string; distributor_name: string;
+  unit_price: number | null; price_scope: string | null; min_qty: number; multiple: number; available: boolean; lead_days: number;
 }
 
 /** Catálogo de la sucursal: precios y marcas dependen de dónde está (cobertura) y de las reglas de cada distribuidor. */
@@ -22,19 +22,20 @@ export default function Catalogo() {
   const { data, reload } = useLoad(async () => {
     const branches = await loadBranches();
     const current = branches.find((b) => b.id === picked) ?? branches[0] ?? null;
-    if (!current) return { branches, current, rows: [] as Row[], inCart: new Map<string, number>(), uncovered: [] as { brand_id: string; brand_name: string }[] };
-    const [cat, cov, { data: cart }] = await Promise.all([
-      current.location_verified_at ? supabase.rpc("b2b_catalog", { p_branch: current.id, p_q: search || null, p_category: null, p_brand: null, p_limit: 120 }) : Promise.resolve({ data: [] }),
+    if (!current) return { branches, current, rows: [] as Row[], inCart: new Map<string, number>(), uncovered: [] as { brand_id: string; brand_name: string }[], approved: false };
+    const [cat, cov, { data: cart }, { data: org }] = await Promise.all([
+      supabase.rpc("b2b_catalog", { p_branch: current.id, p_q: search || null, p_category: null, p_brand: null, p_limit: 120 }),
       supabase.rpc("b2b_coverage", { p_branch: current.id }),
       supabase.from("b2b_carts").select("b2b_cart_items(offer_id,qty)").eq("branch_id", current.id).maybeSingle(),
+      supabase.from("b2b_organizations").select("status").eq("id", current.org_id).maybeSingle(),
     ]);
     const inCart = new Map(((cart?.b2b_cart_items ?? []) as { offer_id: string; qty: number }[]).map((i) => [i.offer_id, i.qty]));
     const uncovered = ((cov.data ?? []) as { brand_id: string; brand_name: string; covered: boolean }[]).filter((b) => !b.covered);
-    return { branches, current, rows: (cat.data ?? []) as Row[], inCart, uncovered };
+    return { branches, current, rows: (cat.data ?? []) as Row[], inCart, uncovered, approved: org?.status === "aprobada" };
   }, [picked, search]);
 
   if (!data) return <View style={s.screen} />;
-  const { branches, current, rows, inCart, uncovered } = data;
+  const { branches, current, rows, inCart, uncovered, approved } = data;
   if (!current) {
     return (
       <View style={[s.screen, s.pad]}>
@@ -59,12 +60,12 @@ export default function Catalogo() {
             <TextInput value={q} onChangeText={setQ} onSubmitEditing={() => setSearch(q.trim())} returnKeyType="search" placeholder="Producto, marca o código de barras" style={[s.field, { flex: 1 }]} />
           </View>
           <Button title={`Ver carrito${inCart.size ? ` (${inCart.size})` : ""}`} onPress={() => router.push(`/mayoristas/carrito?sucursal=${current.id}`)} />
-          {!current.location_verified_at && <Text style={[s.card, { borderColor: c.warn }]}>La ubicación de esta sucursal todavía no está validada. Cuando la validemos vas a ver las marcas y los precios que te corresponden.</Text>}
-          {current.location_verified_at && rows.length === 0 && <Text style={[s.soft, { textAlign: "center", padding: 16 }]}>{search ? "No encontramos productos con esa búsqueda para tu sucursal." : "Todavía no hay distribuidores con cobertura en tu zona."}</Text>}
+          {!(approved && current.location_verified_at) && <PriceLock approved={approved} located={!!current.location_verified_at} />}
+          {rows.length === 0 && <Text style={[s.soft, { textAlign: "center", padding: 16 }]}>{search ? "No encontramos productos con esa búsqueda para tu sucursal." : "Todavía no hay distribuidores con cobertura en tu departamento."}</Text>}
         </View>
       }
-      renderItem={({ item }) => <OfferRow r={item} branchId={current.id} inCart={inCart.get(item.offer_id)} onAdded={reload} />}
-      ListFooterComponent={current.location_verified_at && uncovered.length > 0 ? (
+      renderItem={({ item }) => <OfferRow r={item} branchId={current.id} inCart={inCart.get(item.offer_id)} onAdded={reload} approved={approved} />}
+      ListFooterComponent={approved && current.location_verified_at && uncovered.length > 0 ? (
         <View style={[s.card, { gap: 8 }]}>
           <Text style={s.h2}>Marcas sin cobertura en tu zona</Text>
           <Text style={s.soft}>Todavía no hay un distribuidor autorizado para tu sucursal. Pedila y le avisamos a la marca.</Text>
@@ -77,7 +78,7 @@ export default function Catalogo() {
   );
 }
 
-function OfferRow({ r, branchId, inCart, onAdded }: { r: Row; branchId: string; inCart?: number; onAdded: () => void }) {
+function OfferRow({ r, branchId, inCart, onAdded, approved }: { r: Row; branchId: string; inCart?: number; onAdded: () => void; approved: boolean }) {
   const [qty, setQty] = useState(inCart ?? roundQty(r.min_qty, r.min_qty, r.multiple));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,19 +96,24 @@ function OfferRow({ r, branchId, inCart, onAdded }: { r: Row; branchId: string; 
   }
   return (
     <View style={[s.card, { gap: 6 }]}>
-      <Text style={{ fontWeight: "700", fontSize: 15 }}>{r.product_name} <Text style={{ fontWeight: "400", color: c.inkSoft }}>· {r.presentation}</Text></Text>
+      <Pressable onPress={() => router.push(`/mayoristas/producto?variante=${r.variant_id}&sucursal=${branchId}`)} style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+        {r.image_path ? <Image source={{ uri: photoUrl(r.image_path) }} style={{ width: 56, height: 56, borderRadius: 10, borderWidth: 1, borderColor: c.line }} />
+          : <View style={{ width: 56, height: 56, borderRadius: 10, borderWidth: 1, borderStyle: "dashed", borderColor: c.line, alignItems: "center", justifyContent: "center" }}><Text style={[s.soft, { fontSize: 10 }]}>Sin foto</Text></View>}
+        <Text style={{ flex: 1, fontWeight: "700", fontSize: 15 }}>{r.product_name} <Text style={{ fontWeight: "400", color: c.inkSoft }}>· {r.presentation}</Text> <Text style={{ color: c.inkSoft }}>›</Text></Text>
+      </Pressable>
       <Text style={s.soft}>
         {r.brand_name} · Distribuye {r.distributor_name} · Llega en {r.lead_days === 0 ? "el día" : `${r.lead_days} día${r.lead_days > 1 ? "s" : ""}`}
         {r.min_qty > 1 || r.multiple > 1 ? ` · Mínimo ${r.min_qty}${r.multiple > 1 ? `, de a ${r.multiple}` : ""}` : ""}
       </Text>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        {r.unit_price == null ? <Text style={s.soft}>🔒 {approved ? "Precio al validar tu local" : "Precio al aprobarte"}</Text> : (
         <View>
           <Text style={[s.price, { fontSize: 19 }]}>{gs(r.unit_price)}</Text>
           <Text style={[s.soft, { fontSize: 12 }]}>{PRICE_SCOPE_LABEL[r.price_scope as PriceScope | "base"] ?? ""}</Text>
-        </View>
-        {r.available ? <Stepper value={qty} onChange={setQty} min={r.min_qty} step={r.multiple} /> : <Text style={{ color: c.warn }}>Sin stock</Text>}
+        </View>)}
+        {r.unit_price == null ? null : r.available ? <Stepper value={qty} onChange={setQty} min={r.min_qty} step={r.multiple} /> : <Text style={{ color: c.warn }}>Sin stock</Text>}
       </View>
-      {r.available && (
+      {r.available && r.unit_price != null && (
         <Pressable onPress={add} disabled={busy} style={[s.btn, { height: 42 }, inCart ? s.btnGhost : s.btnPrimary, { opacity: busy ? 0.7 : 1 }]}>
           <Text style={s.btnText}>{busy ? "…" : inCart ? `En el carrito (${inCart}) · Actualizar` : "Agregar al carrito"}</Text>
         </Pressable>

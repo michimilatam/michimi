@@ -54,7 +54,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Michimi usa tus fotos para que publiques tus productos."
+          "photosPermission": "Michimi usa tus fotos para que publiques tus productos.",
+          "cameraPermission": "Michimi usa la cámara para que saques fotos de tus productos."
         }
       ],
       [

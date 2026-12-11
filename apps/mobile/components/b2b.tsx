@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { b2bErrorMessage, nextSteps, orgDocLabel, parseMoney, returnDeadline, RETURN_HOURS, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
+import { b2bErrorMessage, priceLockText, nextSteps, orgDocLabel, parseMoney, returnDeadline, RETURN_HOURS, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
 import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { fmtDate, gs, type Branch } from "@/lib/b2b";
@@ -284,3 +284,15 @@ export function RepeatOrder({ orderId, compact = false }: { orderId: string; com
     </View>
   );
 }
+
+/** Aviso de por qué no se ven precios (comercio en revisión o ubicación sin validar). */
+export function PriceLock({ approved, located }: { approved: boolean; located: boolean }) {
+  const t = priceLockText(approved, located);
+  return (
+    <View accessibilityRole="summary" style={[s.card, { borderColor: c.warn, gap: 4 }]}>
+      <Text style={{ fontWeight: "700" }}>🔒 {t.title}</Text>
+      <Text style={s.soft}>{t.body}</Text>
+    </View>
+  );
+}
+

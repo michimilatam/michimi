@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { b2bErrorMessage } from "@michimi/core";
+import { b2bErrorMessage, ORG_NAME_LABEL, type OrgKind } from "@michimi/core";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { MapPicker, type LatLng } from "@/components/b2b/MapPicker";
 
@@ -100,7 +100,7 @@ export function OrgForm({ org, retailTypes }: { org: { id: string; kind: string;
       e.preventDefault();
       const f = new FormData(e.currentTarget);
       const trade = String(f.get("trade_name") ?? "").trim();
-      if (trade.length < 2) return setMsg({ ok: false, text: "Escribí el nombre del negocio." });
+      if (trade.length < 2) return setMsg({ ok: false, text: `Escribí el ${ORG_NAME_LABEL[org.kind as OrgKind].toLowerCase()}.` });
       setBusy(true); setMsg(null);
       const { error } = await supabaseBrowser().from("b2b_organizations").update({
         trade_name: trade, phone: String(f.get("phone") ?? "") || null, email: String(f.get("email") ?? "") || null,
@@ -110,7 +110,7 @@ export function OrgForm({ org, retailTypes }: { org: { id: string; kind: string;
       setMsg(error ? { ok: false, text: b2bErrorMessage(error.message) } : { ok: true, text: "Cambios guardados." });
       router.refresh();
     }}>
-      <div><label className="label" htmlFor={`t-${org.id}`}>Nombre del negocio</label><input id={`t-${org.id}`} name="trade_name" defaultValue={org.trade_name} className="field" /></div>
+      <div><label className="label" htmlFor={`t-${org.id}`}>{ORG_NAME_LABEL[org.kind as OrgKind]}</label><input id={`t-${org.id}`} name="trade_name" defaultValue={org.trade_name} className="field" /></div>
       {org.kind === "minorista" && (
         <div><label className="label" htmlFor={`r-${org.id}`}>Tipo de negocio</label>
           <select id={`r-${org.id}`} name="retail_type" defaultValue={org.retail_type ?? ""} className="field"><option value="">Elegí una opción</option>{retailTypes.map((t) => <option key={t}>{t}</option>)}</select></div>

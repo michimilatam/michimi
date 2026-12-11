@@ -28,6 +28,14 @@ export const ORG_MINE_LABEL: Record<OrgKind, string> = {
   minorista: "Mi negocio",
 };
 
+/** Cómo se llama el campo "nombre comercial" según el tipo de organización. */
+export const ORG_NAME_LABEL: Record<OrgKind, string> = {
+  operador: "Nombre",
+  fabricante: "Nombre de la marca o importadora",
+  distribuidor: "Nombre de la distribuidora",
+  minorista: "Nombre del negocio",
+};
+
 /** Etiqueta del menú para las organizaciones del usuario; si tiene de varios tipos, "Mis organizaciones". */
 export function orgsMenuLabel(kinds: readonly OrgKind[]): string | null {
   const set = [...new Set(kinds)];
@@ -365,11 +373,16 @@ export const B2B_ERRORS: Record<string, string> = {
   MARCA_NOMBRE: "Escribí el nombre de la marca.",
   DEPARTAMENTO_INVALIDO: "Elegí departamentos de la lista.",
   PRECIO_INVALIDO: "Escribí el precio en guaraníes.",
-  CODIGO_BARRAS: "El código de barras tiene entre 8 y 14 números.",
+  CODIGO_BARRAS: "Revisá el código de barras: tiene entre 8 y 14 números y no puede ser de otro producto.",
   PRODUCTO_NOMBRE: "Escribí el nombre del producto.",
   PRESENTACION: "Escribí la presentación, por ejemplo “Botella 2 L” o “Caja x 12”.",
   YA_PUBLICADO: "Ese producto ya está en tu catálogo.",
   NO_ES_DISTRIBUIDOR: "Solo una distribuidora puede hacer esto.",
+  ESTADO_INVALIDO: "Elegí si el producto queda publicado o pausado.",
+  CATEGORIA_INVALIDA: "Elegí una categoría de la lista.",
+  MARCA_NO_TUYA: "Primero agregá esa marca en “Marcas y zonas”.",
+  DEMASIADAS_FOTOS: "Hasta 8 fotos por producto.",
+  FOTO_INVALIDA: "Una de las fotos no se pudo usar. Subila de nuevo.",
 };
 
 /** Nombre en castellano de cada rol (mismo texto que la tabla b2b_roles). */
@@ -485,4 +498,25 @@ export function authErrorMessage(raw: string | undefined | null): string {
   if (m.includes("rate limit") || m.includes("too many")) return "Hiciste muchos intentos seguidos. Esperá unos minutos y probá de nuevo.";
   if (m.includes("invalid email") || m.includes("unable to validate email")) return "Revisá el correo: parece que está mal escrito.";
   return "No pudimos completar el ingreso. Probá de nuevo.";
+}
+
+// ---------- Catálogo sin precios --------------------------------------
+/**
+ * Por qué un comercio ve el catálogo sin precios. Mientras el comercio está en revisión o la ubicación
+ * del local no está validada, ve los productos de su departamento pero no los precios ni puede pedir.
+ */
+export function priceLockText(approved: boolean, located: boolean): { title: string; body: string } {
+  if (!approved) {
+    return {
+      title: "Tu comercio está en revisión",
+      body: "Mientras revisamos tus datos ves los productos que se entregan en tu departamento, sin precios. "
+        + "Cuando lo aprobemos vas a ver el precio que te hace cada distribuidor y vas a poder hacer pedidos. Te avisamos apenas quede aprobado."
+        + (located ? "" : " También falta validar la ubicación de tu local en el mapa."),
+    };
+  }
+  return {
+    title: "Falta validar la ubicación de tu local",
+    body: "Los precios dependen de dónde está tu local. Cuando validemos su ubicación en el mapa vas a ver los precios y vas a poder hacer pedidos. "
+      + "Revisá que el punto del mapa esté justo en tu local.",
+  };
 }

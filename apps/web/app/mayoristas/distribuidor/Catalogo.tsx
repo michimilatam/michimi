@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { b2bErrorMessage, parseMoney } from "@michimi/core";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { PhotoPicker, UNITS, uploadProductPhotos } from "./Productos";
 
 export type Dept = { id: string; name: string };
 export type MyBrand = { brand_id: string; brand_name: string; departments: string[] | null; pending: boolean | null; signed: boolean | null };
@@ -82,7 +83,6 @@ function BrandRow({ orgId, b, depts, canEdit, onSaved }: { orgId: string; b: MyB
   );
 }
 
-const UNITS = ["unidad", "pack", "caja", "fardo", "bolsa", "kg", "litro", "docena", "display"] as const;
 
 /** El distribuidor carga un producto nuevo a su catálogo: queda publicado al instante. */
 export function CreateProduct({ orgId, brands, categories }: { orgId: string; brands: { id: string; name: string }[]; categories: Cat[] }) {
@@ -91,6 +91,8 @@ export function CreateProduct({ orgId, brands, categories }: { orgId: string; br
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  const [kept, setKept] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
   if (!open) return <button onClick={() => setOpen(true)} className="btn-primary">+ Cargar un producto nuevo</button>;
   if (brands.length === 0) return <p className="rounded-card border border-warn bg-card p-4 text-sm">Primero agregá en “Marcas y zonas” la marca del producto y los departamentos donde la entregás.</p>;
   return (
@@ -102,18 +104,29 @@ export function CreateProduct({ orgId, brands, categories }: { orgId: string; br
       if (!price) return setError("Escribí el precio en guaraníes.");
       setBusy(true); setError(null); setOk(false);
       const n = (k: string, d: number) => Number(String(f.get(k) ?? "").replace(/\D/g, "")) || d;
-      const { error } = await supabaseBrowser().rpc("b2b_create_product", {
-        p_distributor: orgId, p_brand: String(f.get("brand")), p_name: String(f.get("name") ?? ""), p_category: String(f.get("category")),
+      const args = {
+        p_brand: String(f.get("brand")), p_name: String(f.get("name") ?? ""), p_category: String(f.get("category")),
         p_presentation: String(f.get("presentation") ?? ""), p_unit: String(f.get("unit")), p_units_per_pack: n("units", 1),
         p_barcode: String(f.get("barcode") ?? "") || null, p_tax_rate: Number(f.get("tax")), p_price: price,
         p_min: n("min", 1), p_multiple: n("mult", 1), p_sku: String(f.get("sku") ?? "") || null,
-      });
+      };
+      const sb = supabaseBrowser();
+      const { data: offerId, error } = await sb.rpc("b2b_create_product", { p_distributor: orgId, ...args });
+      if (error || !offerId) { setBusy(false); return setError(b2bErrorMessage(error?.message)); }
+      if (files.length) {
+        const up = await uploadProductPhotos(files);
+        if (up.paths.length) {
+          const { p_brand, p_name, p_category, p_presentation, p_unit, p_units_per_pack, p_barcode, p_tax_rate, p_price, p_min, p_multiple, p_sku } = args;
+          await sb.rpc("b2b_update_product", { p_offer: offerId, p_brand, p_name, p_description: null, p_category, p_presentation, p_unit, p_units_per_pack,
+            p_barcode, p_tax_rate, p_images: up.paths, p_price, p_min, p_multiple, p_stock: null, p_sku, p_status: "publicada" });
+        }
+      }
       setBusy(false);
-      if (error) return setError(b2bErrorMessage(error.message));
-      form.reset(); setOk(true); router.refresh();
+      form.reset(); setFiles([]); setOk(true); router.refresh();
     }}>
       <h2 className="font-semibold">Cargar un producto nuevo</h2>
       <p className="text-sm text-ink-soft">Queda publicado al guardar. Lo ven los comercios de los departamentos donde entregás esa marca. Si ponés el código de barras y el producto ya existe en Michimi, usamos ese mismo producto.</p>
+      <PhotoPicker kept={kept} setKept={setKept} files={files} setFiles={setFiles} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-semibold">Marca<select name="brand" required className="field mt-1">{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <label className="text-sm font-semibold">Categoría<select name="category" required className="field mt-1">{categories.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}</select></label>

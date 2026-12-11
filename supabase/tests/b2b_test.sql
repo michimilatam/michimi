@@ -172,7 +172,7 @@ update b2b_branches set location = 'SRID=4326;POINT(-57.60 -25.29)' where id = '
 select test.ok((select location_verified_at is null and location_check = 'otro_departamento' from b2b_branches where id = '00000000-0000-0000-0000-0000000000a2'), 'mover el punto a Asunción anula la validación de Central');
 update b2b_branches set location = 'SRID=4326;POINT(-57.48 -25.26)' where id = '00000000-0000-0000-0000-0000000000a2';
 select test.ok((select location_verified_at is not null from b2b_branches where id = '00000000-0000-0000-0000-0000000000a2'), 'volver el punto a Central la valida de nuevo');
-select test.ok((select count(*) = 0 from b2b_catalog('00000000-0000-0000-0000-0000000000a1')), 'QA-003 sin ubicación validada no hay catálogo');
+select test.ok((select bool_and(unit_price is null) is not false from b2b_catalog('00000000-0000-0000-0000-0000000000a1')), 'QA-003 sin ubicación validada no hay precios (11-dic: ve su departamento sin precios)');
 insert into b2b_carts (id, branch_id) values ('00000000-0000-0000-0000-0000000000ca', '00000000-0000-0000-0000-0000000000a1');
 insert into b2b_cart_items values ('00000000-0000-0000-0000-0000000000ca','00000000-0000-0000-0000-0000000000f1', 2);
 select test.throws($$select b2b_checkout('00000000-0000-0000-0000-0000000000a1','x','k-0')$$, 'SUCURSAL_NO_LISTA', 'QA-003 sin GPS validado no se confirma la compra');
@@ -480,6 +480,39 @@ select test.ok((:'rep'::jsonb->>'added')::int + (:'rep'::jsonb->>'skipped')::int
 select test.ok((select count(*) from b2b_cart_items ci join b2b_carts c on c.id = ci.cart_id where c.branch_id = '00000000-0000-0000-0000-0000000000a1') = (:'rep'::jsonb->>'added')::int, 'repetir pedido carga el carrito de la sucursal');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
 select test.throws($$select b2b_repeat_order('$$ || :'order_id' || $$')$$, 'NO_PERMITIDO', 'solo el comercio repite su pedido');
+-- ---------- Edición, fotos y borrado de productos; catálogo sin precios en revisión ----------
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select b2b_create_product(:'org_dc', :'br_new', 'Yerba de prueba', 'almacen', 'Paquete 500 g', 'unidad', 1, null, 10::smallint, 9000) as off_own \gset
+select test.ok((select can_edit_product from b2b_my_offers(:'org_dc') where offer_id = :'off_own'), 'el producto que cargó el distribuidor es editable por él');
+select test.ok(not (select can_edit_product from b2b_my_offers(:'org_dc') where offer_id = :'off_new'), 'un producto que también vende otro distribuidor no es editable');
+select test.ok(b2b_update_product(:'off_own', :'br_new', 'Yerba mate de prueba', 'Con palo', 'almacen', 'Paquete 1 kg', 'unidad', 1, null, 10::smallint,
+  array['00000000-0000-0000-0000-0000000000d3/b2b/foto1.jpg'], 17000, 2, 2, 50, 'YM1', 'publicada'), 'el dueño edita todo el producto');
+select test.ok((select name = 'Yerba mate de prueba' and description = 'Con palo' from b2b_products p join b2b_variants v on v.product_id = p.id join b2b_offers o on o.variant_id = v.id where o.id = :'off_own'), 'nombre y descripción actualizados');
+select test.ok((select image_path = '00000000-0000-0000-0000-0000000000d3/b2b/foto1.jpg' and presentation = 'Paquete 1 kg' from b2b_variants v join b2b_offers o on o.variant_id = v.id where o.id = :'off_own'), 'fotos y presentación actualizadas');
+select test.ok((select base_price = 17000 and stock_qty = 50 and min_qty = 2 from b2b_offers where id = :'off_own'), 'precio y stock actualizados');
+select test.throws($$select b2b_update_product('$$ || :'off_own' || $$', '$$ || :'br_new' || $$', 'Yerba', null, 'almacen', 'x', 'unidad', 1, null, 10::smallint,
+  array['otro-usuario/b2b/x.jpg'], 17000, 1, 1, null, null, 'publicada')$$, 'FOTO_INVALIDA', 'no se usan fotos de otra carpeta');
+select test.ok(not b2b_update_product(:'off_new', :'br_new', 'Otro nombre', null, 'almacen', 'x', 'unidad', 1, null, 10::smallint, '{}', 6000, 1, 1, null, null, 'pausada'),
+  'sin ser dueño solo cambia la oferta');
+select test.ok((select p.name = 'Galletita de prueba' and o.base_price = 6000 and o.status = 'pausada' from b2b_offers o join b2b_variants v on v.id = o.variant_id join b2b_products p on p.id = v.product_id where o.id = :'off_new'), 'el nombre compartido no cambia, el precio sí');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select test.throws($$select b2b_delete_offer('$$ || :'off_own' || $$')$$, 'NO_PERMITIDO', 'otro distribuidor no borra mis productos');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select b2b_delete_offer(:'off_own') as del \gset
+select test.ok((:'del'::jsonb->>'product_deleted')::boolean and (:'del'::jsonb->'images') ? '00000000-0000-0000-0000-0000000000d3/b2b/foto1.jpg', 'borrar un producto propio sin pedidos lo elimina y devuelve sus fotos');
+select test.ok((select count(*) = 0 from b2b_products where name = 'Yerba mate de prueba'), 'el producto ya no existe');
+-- Comercio en revisión: ve los productos de su departamento sin precio.
+reset role;
+select org_id as org_a2 from b2b_branches where id = '00000000-0000-0000-0000-0000000000a2' \gset
+update b2b_organizations set status = 'pendiente' where id = :'org_a2';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.ok((select count(*) > 0 and bool_and(unit_price is null) from b2b_catalog('00000000-0000-0000-0000-0000000000a2')), 'comercio en revisión ve el catálogo sin precios');
+select test.ok((select count(*) > 0 and bool_and(unit_price is null and description is null or unit_price is null) from b2b_catalog_item('00000000-0000-0000-0000-0000000000a2', (select variant_id from b2b_offers where id = :'off_new_b'))), 'la ficha también sin precio');
+reset role;
+update b2b_organizations set status = 'aprobada' where id = :'org_a2';
+set role authenticated;
+select test.ok((select count(*) > 0 and bool_and(unit_price is not null) from b2b_catalog('00000000-0000-0000-0000-0000000000a2')), 'aprobado, vuelve a ver precios');
 reset role;
 select test.ok((select count(*) = 0 from pg_tables where schemaname = 'public' and tablename like 'b2b\_%' and not rowsecurity), 'todas las tablas b2b_ tienen RLS');
 -- Ninguna función b2b_ queda ejecutable por PUBLIC.
