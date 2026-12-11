@@ -37,7 +37,7 @@ export default async function Mayoristas() {
             <>
               <Link href="/mayoristas/registro?tipo=minorista" className="btn-primary">Registrar mi negocio</Link>
               <Link href="/mayoristas/registro?tipo=distribuidor" className="inline-flex h-11 items-center rounded-full border border-white/30 px-5 font-semibold hover:border-white">Soy distribuidor</Link>
-              <Link href="/mayoristas/registro?tipo=fabricante" className="inline-flex h-11 items-center rounded-full px-3 font-semibold text-white/80 hover:text-white">Soy una marca</Link>
+              <Link href="/mayoristas/registro?tipo=fabricante" className="inline-flex h-11 items-center rounded-full px-3 font-semibold text-white/80 hover:text-white">Soy marca o importadora</Link>
             </>
           )}
         </div>

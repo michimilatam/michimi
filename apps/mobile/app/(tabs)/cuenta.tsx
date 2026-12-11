@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
-import { ORG_KIND_LABEL } from "@michimi/core";
+import { ORG_KIND_LABEL, orgsMenuLabel } from "@michimi/core";
 import { useSession } from "@/lib/useSession";
 import { supabase } from "@/lib/supabase";
 import { loadMyOrgs, useLoad } from "@/lib/b2b";
@@ -25,7 +25,7 @@ export default function Cuenta() {
     <ScrollView style={s.screen} contentContainerStyle={s.pad}>
       <Text style={s.h1}>{(user.user_metadata.full_name as string) ?? user.email}</Text>
       <Button title="Ver mi perfil y reputación" kind="ghost" onPress={() => router.push(`/perfil/${user.id}`)} />
-      {(orgs ?? []).length > 0 && <Text style={[s.h2, { marginTop: 8 }]}>Mis negocios en Mayoristas</Text>}
+      {(orgs ?? []).length > 0 && <Text style={[s.h2, { marginTop: 8 }]}>{orgsMenuLabel((orgs ?? []).map((o) => o.kind))} en Mayoristas</Text>}
       {(orgs ?? []).map((o) => (
         <Pressable key={o.id} onPress={() => router.push(`/mayoristas/organizacion?org=${o.id}`)} style={[s.card, { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }]}>
           <View style={{ flex: 1 }}>

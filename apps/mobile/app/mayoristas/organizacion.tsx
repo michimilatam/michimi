@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import { b2bErrorMessage, ORG_KIND_LABEL, ORG_STATUS_LABEL, orgDocLabel, RETAIL_TYPES, type OrgKind, type OrgStatus } from "@michimi/core";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { b2bErrorMessage, ORG_KIND_LABEL, ORG_MINE_LABEL, ORG_STATUS_LABEL, orgDocLabel, RETAIL_TYPES, type OrgKind, type OrgStatus } from "@michimi/core";
 import { supabase } from "@/lib/supabase";
 import { useLoad } from "@/lib/b2b";
 import { Button } from "@/components/ui";
@@ -52,6 +52,7 @@ export default function Organizacion() {
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+      <Stack.Screen options={{ title: ORG_MINE_LABEL[o.kind] }} />
       <View>
         <Text style={s.h1}>{o.trade_name}</Text>
         <Text style={s.soft}>{ORG_KIND_LABEL[o.kind]} · {ORG_STATUS_LABEL[o.status]}</Text>

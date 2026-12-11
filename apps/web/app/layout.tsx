@@ -1,3 +1,4 @@
+import { orgsMenuLabel, type OrgKind } from "@michimi/core";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
@@ -24,9 +25,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const supabase = await supabaseServer();
   const { data } = await supabase.auth.getUser();
   const country = await currentCountry();
-  const profile = data.user
-    ? (await supabase.from("profiles").select("display_name,avatar_url,is_admin").eq("id", data.user.id).maybeSingle()).data
-    : null;
+  const [profile, orgKinds] = data.user
+    ? await Promise.all([
+        supabase.from("profiles").select("display_name,avatar_url,is_admin").eq("id", data.user.id).maybeSingle().then((r) => r.data),
+        supabase.from("b2b_members").select("org:b2b_organizations(kind)").eq("user_id", data.user.id)
+          .then((r) => ((r.data ?? []) as unknown as { org: { kind: OrgKind } | null }[]).flatMap((m) => (m.org ? [m.org.kind] : []))),
+      ])
+    : [null, [] as OrgKind[]];
   return (
     <html lang="es-PY">
       <body className="min-h-dvh">
@@ -39,7 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {data.user && <MessagesBadge userId={data.user.id} />}
             <Link href="/publicar" className="btn-primary h-11 px-4 text-sm">Vender</Link>
             {data.user ? (
-              <UserMenu userId={data.user.id} name={profile?.display_name ?? data.user.email ?? "Usuario"} avatar={profile?.avatar_url ?? null} admin={!!profile?.is_admin} />
+              <UserMenu userId={data.user.id} name={profile?.display_name ?? data.user.email ?? "Usuario"} avatar={profile?.avatar_url ?? null} admin={!!profile?.is_admin} orgLabel={orgsMenuLabel(orgKinds)} />
             ) : (
               <Link href="/ingresar" className="inline-flex h-11 items-center px-1 text-sm">Ingresar</Link>
             )}
