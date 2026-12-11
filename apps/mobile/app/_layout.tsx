@@ -19,7 +19,7 @@ export default function Root() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="ingresar" options={{ title: "Ingresar", presentation: "modal" }} />
+        <Stack.Screen name="ingresar" options={{ title: "Ingresar o crear cuenta", presentation: "modal" }} />
         <Stack.Screen name="publicacion/[id]" options={{ title: "Publicación" }} />
         <Stack.Screen name="mensajes/[id]" options={{ title: "Conversación" }} />
         <Stack.Screen name="operacion/[id]" options={{ title: "Operación" }} />
@@ -33,7 +33,8 @@ export default function Root() {
         <Stack.Screen name="mayoristas/registro" options={{ title: "Registro de comercio" }} />
         <Stack.Screen name="mayoristas/sucursal" options={{ title: "Mi local" }} />
         <Stack.Screen name="mayoristas/organizacion" options={{ title: "Mi negocio" }} />
-        <Stack.Screen name="mayoristas/ofertas" options={{ title: "Ofertas y precios" }} />
+        <Stack.Screen name="mayoristas/ofertas" options={{ title: "Productos y precios" }} />
+        <Stack.Screen name="mayoristas/marcas" options={{ title: "Marcas y zonas" }} />
         <Stack.Screen name="mayoristas/vender" options={{ title: "Vender a un cliente" }} />
       </Stack>
     </>

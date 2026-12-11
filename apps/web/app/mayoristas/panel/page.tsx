@@ -14,7 +14,7 @@ export default async function Panel() {
 
   const links = (o: (typeof orgs)[number]) =>
     o.kind === "minorista" ? [["Catálogo", `/mayoristas/catalogo`], ["Carrito", `/mayoristas/carrito`], ["Mis pedidos", `/mayoristas/pedidos`], ["Sucursales y equipo", `/mayoristas/comercio?org=${o.id}`]]
-    : o.kind === "distribuidor" ? [["Pedidos recibidos", `/mayoristas/distribuidor?org=${o.id}`], ["Ofertas y precios", `/mayoristas/distribuidor?org=${o.id}&t=ofertas`], ["Condiciones", `/mayoristas/distribuidor?org=${o.id}&t=condiciones`]]
+    : o.kind === "distribuidor" ? [["Pedidos recibidos", `/mayoristas/distribuidor?org=${o.id}`], ["Marcas y zonas", `/mayoristas/distribuidor?org=${o.id}&t=acuerdos`], ["Productos y precios", `/mayoristas/distribuidor?org=${o.id}&t=ofertas`], ["Condiciones", `/mayoristas/distribuidor?org=${o.id}&t=condiciones`]]
     : o.kind === "fabricante" ? [["Acuerdos y cobertura", `/mayoristas/marca?org=${o.id}`]]
     : [["Administración", "/admin?t=mayoristas"]];
 
@@ -22,7 +22,7 @@ export default async function Panel() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <h1 className="text-2xl font-bold">Mayoristas</h1>
-        <Link href="/mayoristas/registro" className="btn-ghost h-10 px-4 text-sm">Registrar otra organización</Link>
+        {orgs.length > 0 && <Link href="/mayoristas/organizacion" className="btn-ghost h-10 px-4 text-sm">Mi negocio</Link>}
       </header>
       {orgs.length === 0 && (
         <div className="rounded-card border border-dashed border-line p-8 text-center">

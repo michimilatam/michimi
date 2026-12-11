@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { b2bErrorMessage, nextSteps, orgDocLabel, parseMoney, returnDeadline, RETURN_HOURS, PAYMENT_KIND_LABEL, PAYMENT_STATUS_LABEL, SUBORDER_LABEL, type PaymentKind, type PaymentStatus, type Side, type SuborderStatus } from "@michimi/core";
+import { router } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { fmtDate, gs, type Branch } from "@/lib/b2b";
 import { c, s } from "@/lib/theme";
@@ -259,4 +260,27 @@ export function Hint({ children, tone = "soft" }: { children: React.ReactNode; t
     );
   }
   return <Text style={[s.soft, { fontSize: 13 }]}>{children}</Text>;
+}
+
+/** Vuelve a cargar al carrito los productos de un pedido anterior (precios y stock se recalculan en el carrito). */
+export function RepeatOrder({ orderId, compact = false }: { orderId: string; compact?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run() {
+    setBusy(true); setError(null);
+    const { data, error } = await supabase.rpc("b2b_repeat_order", { p_order: orderId });
+    setBusy(false);
+    if (error || !data) return setError(b2bErrorMessage(error?.message));
+    const r = data as { added: number; skipped: number; branch_id: string };
+    router.push(`/mayoristas/carrito?sucursal=${r.branch_id}&repetido=${r.added}-${r.skipped}`);
+  }
+  return (
+    <View style={{ gap: 4, alignSelf: compact ? "flex-start" : "stretch" }}>
+      <Pressable accessibilityRole="button" onPress={run} disabled={busy}
+        style={({ pressed }) => [compact ? { borderWidth: 1, borderColor: c.ink, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 } : [s.btn, s.btnPrimary], { opacity: pressed || busy ? 0.7 : 1 }]}>
+        <Text style={compact ? { fontWeight: "700", color: c.ink } : s.btnText}>{busy ? "Cargando…" : "↻ Repetir este pedido"}</Text>
+      </Pressable>
+      {error && <Text style={s.error}>{error}</Text>}
+    </View>
+  );
 }

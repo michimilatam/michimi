@@ -25,7 +25,3 @@ export async function signInWithGoogle(): Promise<{ ok: boolean; error?: string 
   const ex = await supabase.auth.exchangeCodeForSession(code);
   return ex.error ? { ok: false, error: ex.error.message } : { ok: true };
 }
-
-export async function signInWithEmail(email: string) {
-  return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: Linking.createURL("auth/callback") } });
-}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ORDER_LABEL, type OrderStatus } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { fmtDate, gs } from "@/lib/b2b";
+import { RepeatOrder } from "@/components/b2b/RepeatOrder";
 
 export const metadata: Metadata = { title: "Mis pedidos mayoristas", robots: { index: false } };
 
@@ -33,6 +34,7 @@ export default async function Pedidos() {
                   <span className="text-sm text-ink-soft">{ORDER_LABEL[o.status as OrderStatus]}</span>
                 </span>
               </Link>
+              <div className="px-4 pb-3"><RepeatOrder orderId={o.id} compact /></div>
             </li>
           );
         })}

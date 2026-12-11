@@ -5,8 +5,8 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { myOrgs } from "@/lib/b2b";
 
 export const metadata: Metadata = {
-  title: "Mayoristas: abastecé tu negocio con varias marcas a precio mayorista",
-  description: "Despensas, autoservicios, supermercados, copetines, comedores y kioscos de Paraguay piden en un solo lugar. Los distribuidores autorizados de su zona les entregan, facturan y cobran directamente.",
+  title: "Mayoristas: abastecé tu negocio con productos a precio mayorista",
+  description: "Despensas, autoservicios, supermercados, copetines, comedores y kioscos de Paraguay piden desde acá. Los distribuidores autorizados de su zona les entregan, facturan y cobran directamente.",
   alternates: { canonical: "/mayoristas" },
 };
 
@@ -26,14 +26,20 @@ export default async function Mayoristas() {
     <div className="space-y-10">
       <section className="rounded-card bg-ink p-6 text-white md:p-10">
         <p className="text-sm font-semibold text-lima">Michimi Mayoristas</p>
-        <h1 className="mt-2 max-w-3xl text-3xl font-bold md:text-4xl">Abastecé tu negocio con varias marcas a precio mayorista</h1>
+        <h1 className="mt-2 max-w-3xl text-3xl font-bold md:text-4xl">Abastecé tu negocio con productos a precio mayorista</h1>
         <p className="mt-3 max-w-2xl text-white/80">
-          Despensas, autoservicios, supermercados, copetines, comedores y kioscos piden en un solo lugar. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.
+          Despensas, autoservicios, supermercados, copetines, comedores y kioscos piden desde acá. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/mayoristas/registro?tipo=minorista" className="btn-primary">Registrar mi negocio</Link>
-          <Link href="/mayoristas/registro?tipo=distribuidor" className="inline-flex h-11 items-center rounded-full border border-white/30 px-5 font-semibold hover:border-white">Soy distribuidor</Link>
-          <Link href="/mayoristas/registro?tipo=fabricante" className="inline-flex h-11 items-center rounded-full px-3 font-semibold text-white/80 hover:text-white">Soy una marca</Link>
+          {orgs.length > 0 ? (
+            <Link href="/mayoristas/panel" className="btn-primary">Ir a mi panel</Link>
+          ) : (
+            <>
+              <Link href="/mayoristas/registro?tipo=minorista" className="btn-primary">Registrar mi negocio</Link>
+              <Link href="/mayoristas/registro?tipo=distribuidor" className="inline-flex h-11 items-center rounded-full border border-white/30 px-5 font-semibold hover:border-white">Soy distribuidor</Link>
+              <Link href="/mayoristas/registro?tipo=fabricante" className="inline-flex h-11 items-center rounded-full px-3 font-semibold text-white/80 hover:text-white">Soy una marca</Link>
+            </>
+          )}
         </div>
       </section>
 

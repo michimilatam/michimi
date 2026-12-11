@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { COUNTRIES, orgDocLabel, RETAIL_TYPES } from "@michimi/core";
+import { COUNTRIES, orgDocLabel, RETAIL_TYPES, roleLabel } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { myOrgs } from "@/lib/b2b";
 import { BranchForm, EditBranch, OrgForm, AddMember } from "./Forms";
@@ -66,7 +66,7 @@ export default async function Comercio({ searchParams }: { searchParams: Promise
             const p = m.profile as unknown as { display_name: string } | null;
             return (
               <li key={`${m.user_id}${m.role}`} className="flex items-center justify-between gap-2 px-4 py-2">
-                <span>{p?.display_name ?? "Usuario"} <span className="text-sm text-ink-soft">· {m.role}{m.branch_id ? ` (${(branches ?? []).find((b) => b.id === m.branch_id)?.name ?? "una sucursal"})` : ""}</span></span>
+                <span>{p?.display_name ?? "Usuario"} <span className="text-sm text-ink-soft">· {roleLabel(m.role)}{m.branch_id ? ` (${(branches ?? []).find((b) => b.id === m.branch_id)?.name ?? "un local"})` : ""}</span></span>
                 {canManage && m.user_id !== u.user!.id && <RpcAction fn="b2b_remove_member" args={{ p_org: org.id, p_user: m.user_id, p_role: m.role }} label="Quitar" tone="bad" />}
               </li>
             );
