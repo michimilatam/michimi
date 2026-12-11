@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Image, Pressable, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { router } from "expo-router";
 import { b2bErrorMessage, parseMoney } from "@michimi/core";
 import { photoUrl, supabase } from "@/lib/supabase";
 import { gs } from "@/lib/b2b";
@@ -85,9 +86,9 @@ export function PhotoPicker({ kept, setKept, assets, setAssets }: { kept: string
   );
 }
 
-/** Tarjeta de un producto del distribuidor: ver, editar todo y borrar. */
-export function ProductCard({ o, brands, categories, canEdit, onChanged }: { o: MyOffer; brands: Opt[]; categories: Opt[]; canEdit: boolean; onChanged: () => void }) {
-  const [mode, setMode] = useState<"ver" | "editar" | "borrar">("ver");
+/** Tarjeta de un producto del distribuidor: ver y borrar; "Editar" abre la ficha del producto en su propia pantalla. */
+export function ProductCard({ o, orgId, categories, canEdit, onChanged }: { o: MyOffer; orgId: string; categories: Opt[]; canEdit: boolean; onChanged: () => void }) {
+  const [mode, setMode] = useState<"ver" | "borrar">("ver");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const catLabel = categories.find((x) => x.id === o.category)?.label ?? o.category;
@@ -115,7 +116,7 @@ export function ProductCard({ o, brands, categories, canEdit, onChanged }: { o: 
       </View>
       {canEdit && mode === "ver" && (
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <View style={{ flex: 1 }}><Button title="Editar" kind="ghost" onPress={() => setMode("editar")} /></View>
+          <View style={{ flex: 1 }}><Button title="Editar" kind="ghost" onPress={() => router.push(`/mayoristas/producto-editar?offer=${o.offer_id}&org=${orgId}`)} /></View>
           <View style={{ flex: 1 }}><Button title="Borrar" kind="ghost" onPress={() => setMode("borrar")} /></View>
         </View>
       )}
@@ -127,12 +128,11 @@ export function ProductCard({ o, brands, categories, canEdit, onChanged }: { o: 
           {error && <Hint tone="error">{error}</Hint>}
         </View>
       )}
-      {mode === "editar" && <EditProduct o={o} brands={brands} categories={categories} onDone={() => { setMode("ver"); onChanged(); }} onCancel={() => setMode("ver")} />}
     </View>
   );
 }
 
-function EditProduct({ o, brands, categories, onDone, onCancel }: { o: MyOffer; brands: Opt[]; categories: Opt[]; onDone: () => void; onCancel: () => void }) {
+export function EditProduct({ o, brands, categories, onDone, onCancel }: { o: MyOffer; brands: Opt[]; categories: Opt[]; onDone: () => void; onCancel: () => void }) {
   const own = o.can_edit_product;
   const [f, setF] = useState({
     name: o.product_name, description: o.description ?? "", presentation: o.presentation, units: String(o.units_per_pack), barcode: o.barcode ?? "",

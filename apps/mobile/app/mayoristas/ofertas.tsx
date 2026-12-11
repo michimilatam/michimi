@@ -82,7 +82,7 @@ export default function Ofertas() {
           )}
           <Text style={s.soft}>{shown.length} de {data.offers.length} productos</Text>
           {shown.length === 0 && <Text style={s.soft}>Sin productos{q || fBrand || fCat ? " con ese filtro" : ""}.</Text>}
-          {shown.map((o) => <ProductCard key={o.offer_id} o={o} brands={data.brands} categories={data.categories} canEdit={data.canCatalog} onChanged={reload} />)}
+          {shown.map((o) => <ProductCard key={o.offer_id} o={o} orgId={org} categories={data.categories} canEdit={data.canCatalog} onChanged={reload} />)}
         </>
       )}
       {tab === "nuevo" && (

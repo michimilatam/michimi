@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { b2bErrorMessage, parseMoney } from "@michimi/core";
 import { supabaseBrowser } from "@/lib/supabase/client";
@@ -84,7 +85,7 @@ export function PhotoPicker({ kept, setKept, files, setFiles }: { kept: string[]
 }
 
 /** Catálogo del distribuidor: filtros por marca, categoría y texto; editar todo y borrar. */
-export function ProductList({ offers, brands, categories, canEdit }: { offers: MyOffer[]; brands: Opt[]; categories: Opt[]; canEdit: boolean }) {
+export function ProductList({ orgId, offers, categories, canEdit }: { orgId: string; offers: MyOffer[]; categories: Opt[]; canEdit: boolean }) {
   const [brand, setBrand] = useState("");
   const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
@@ -109,14 +110,14 @@ export function ProductList({ offers, brands, categories, canEdit }: { offers: M
       <p className="text-sm text-ink-soft">{shown.length} de {offers.length} producto{offers.length === 1 ? "" : "s"}</p>
       {offers.length === 0 && <p className="rounded-card border border-dashed border-line p-6 text-center text-sm text-ink-soft">Todavía no tenés productos en tu catálogo.</p>}
       <ul className="divide-y divide-line rounded-card border border-line bg-card">
-        {shown.map((o) => <ProductRow key={o.offer_id} o={o} brands={brands} categories={categories} catLabel={catLabel.get(o.category) ?? o.category} canEdit={canEdit} />)}
+        {shown.map((o) => <ProductRow key={o.offer_id} orgId={orgId} o={o} catLabel={catLabel.get(o.category) ?? o.category} canEdit={canEdit} />)}
       </ul>
     </section>
   );
 }
 
-function ProductRow({ o, brands, categories, catLabel, canEdit }: { o: MyOffer; brands: Opt[]; categories: Opt[]; catLabel: string; canEdit: boolean }) {
-  const [mode, setMode] = useState<"ver" | "editar" | "borrar">("ver");
+function ProductRow({ orgId, o, catLabel, canEdit }: { orgId: string; o: MyOffer; catLabel: string; canEdit: boolean }) {
+  const [mode, setMode] = useState<"ver" | "borrar">("ver");
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -148,7 +149,7 @@ function ProductRow({ o, brands, categories, catLabel, canEdit }: { o: MyOffer; 
         </div>
         {canEdit && mode === "ver" && (
           <div className="flex gap-2">
-            <button type="button" onClick={() => setMode("editar")} className="btn-ghost h-10 px-4 text-sm">Editar</button>
+            <Link href={`/mayoristas/distribuidor/producto/${o.offer_id}?org=${orgId}`} className="btn-ghost h-10 px-4 text-sm">Editar</Link>
             <button type="button" onClick={() => setMode("borrar")} className="btn-ghost h-10 px-4 text-sm text-bad">Borrar</button>
           </div>
         )}
@@ -161,12 +162,11 @@ function ProductRow({ o, brands, categories, catLabel, canEdit }: { o: MyOffer; 
           {error && <p role="alert" className="w-full text-bad">{error}</p>}
         </div>
       )}
-      {mode === "editar" && <EditProduct o={o} brands={brands} categories={categories} onDone={() => { setMode("ver"); router.refresh(); }} onCancel={() => setMode("ver")} />}
     </li>
   );
 }
 
-function EditProduct({ o, brands, categories, onDone, onCancel }: { o: MyOffer; brands: Opt[]; categories: Opt[]; onDone: () => void; onCancel: () => void }) {
+export function EditProduct({ o, brands, categories, onDone, onCancel }: { o: MyOffer; brands: Opt[]; categories: Opt[]; onDone: () => void; onCancel: () => void }) {
   const [f, setF] = useState({
     name: o.product_name, description: o.description ?? "", category: o.category, brand: o.brand_id, presentation: o.presentation, unit: o.unit,
     units: String(o.units_per_pack), barcode: o.barcode ?? "", tax: String(o.tax_rate), price: o.base_price.toLocaleString("es-PY"),

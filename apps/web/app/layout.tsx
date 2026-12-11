@@ -1,4 +1,4 @@
-import { orgsMenuLabel, type OrgKind } from "@michimi/core";
+import { isOnlyRetailer, orgsMenuLabel, type OrgKind } from "@michimi/core";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
@@ -44,7 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {data.user && <MessagesBadge userId={data.user.id} />}
             <Link href="/publicar" className="btn-primary h-11 px-4 text-sm">Vender</Link>
             {data.user ? (
-              <UserMenu userId={data.user.id} name={profile?.display_name ?? data.user.email ?? "Usuario"} avatar={profile?.avatar_url ?? null} admin={!!profile?.is_admin} orgLabel={orgsMenuLabel(orgKinds)} />
+              <UserMenu userId={data.user.id} name={profile?.display_name ?? data.user.email ?? "Usuario"} avatar={profile?.avatar_url ?? null} admin={!!profile?.is_admin} orgLabel={orgsMenuLabel(orgKinds)} retailer={orgKinds.includes("minorista")} otherOrgs={orgKinds.length > 0 && !isOnlyRetailer(orgKinds)} />
             ) : (
               <Link href="/ingresar" className="inline-flex h-11 items-center px-1 text-sm">Ingresar</Link>
             )}

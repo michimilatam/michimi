@@ -36,6 +36,11 @@ export const ORG_NAME_LABEL: Record<OrgKind, string> = {
   minorista: "Nombre del negocio",
 };
 
+/** Solo comercios (minoristas): entran directo a ver productos y usan el menú de compra. */
+export function isOnlyRetailer(kinds: readonly OrgKind[]): boolean {
+  return kinds.length > 0 && kinds.every((k) => k === "minorista");
+}
+
 /** Etiqueta del menú para las organizaciones del usuario; si tiene de varios tipos, "Mis organizaciones". */
 export function orgsMenuLabel(kinds: readonly OrgKind[]): string | null {
   const set = [...new Set(kinds)];

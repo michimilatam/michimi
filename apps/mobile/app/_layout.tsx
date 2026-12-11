@@ -35,6 +35,7 @@ export default function Root() {
         <Stack.Screen name="mayoristas/organizacion" options={{ title: "Mis datos" }} />
         <Stack.Screen name="mayoristas/ofertas" options={{ title: "Catálogo/Ofertas" }} />
         <Stack.Screen name="mayoristas/producto" options={{ title: "Producto" }} />
+        <Stack.Screen name="mayoristas/producto-editar" options={{ title: "Editar producto" }} />
         <Stack.Screen name="mayoristas/marcas" options={{ title: "Marcas y zonas" }} />
         <Stack.Screen name="mayoristas/vender" options={{ title: "Vender a un cliente" }} />
       </Stack>
