@@ -16,7 +16,7 @@ interface QGroup {
 }
 interface Quote { branch_ready: boolean; groups: QGroup[]; total: number; ok: boolean; hash: string }
 
-export default async function Carrito({ searchParams }: { searchParams: Promise<{ sucursal?: string }> }) {
+export default async function Carrito({ searchParams }: { searchParams: Promise<{ sucursal?: string; repetido?: string }> }) {
   const sp = await searchParams;
   const supabase = await supabaseServer();
   const { branches, current } = await myBranches(supabase, sp.sucursal);
@@ -41,6 +41,15 @@ export default async function Carrito({ searchParams }: { searchParams: Promise<
           </form>
         )}
       </header>
+      {sp.repetido && (() => {
+        const [a, s] = sp.repetido.split("-").map(Number);
+        return (
+          <p role="status" className="rounded-card border border-lima-deep bg-card p-3 text-sm">
+            {a ? `Cargamos ${a} producto${a === 1 ? "" : "s"} de tu pedido anterior. Revisá cantidades y precios antes de confirmar.` : "No pudimos cargar productos de ese pedido."}
+            {s ? ` ${s} ya no ${s === 1 ? "está disponible" : "están disponibles"}.` : ""}
+          </p>
+        );
+      })()}
       {((props ?? []) as Prop[]).map((p) => (
         <section key={p.id} className="rounded-card border-2 border-lima bg-card p-4">
           <h2 className="font-semibold">Propuesta de {p.distributor}</h2>

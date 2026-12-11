@@ -9,7 +9,7 @@ PORT="${PGPORT_TEST:-54329}"
 if [ "$(id -u)" = 0 ]; then RUN="runuser -u postgres --"; else RUN=""; fi
 trap '$RUN "$PGBIN/pg_ctl" -D "$DIR" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$DIR"' EXIT
 [ -n "$RUN" ] && chown -R postgres "$DIR"
-$RUN "$PGBIN/initdb" -D "$DIR" -U postgres -A trust >/dev/null
+$RUN "$PGBIN/initdb" -D "$DIR" -U postgres -A trust -E UTF8 --locale=C.UTF-8 >/dev/null  # UTF8 como Supabase
 $RUN "$PGBIN/pg_ctl" -D "$DIR" -o "-p $PORT -k /tmp -c listen_addresses=''" -l "$DIR/log" start >/dev/null
 export PGOPTIONS="-c client_min_messages=warning"
 PSQL=(psql -h /tmp -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -X)

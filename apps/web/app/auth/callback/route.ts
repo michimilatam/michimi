@@ -1,24 +1,15 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { destinoTrasIngreso } from "@/lib/destino";
 
-/** Vuelta de Google OAuth / enlace mágico: canjea el code por una sesión. */
+/** Vuelta de Google OAuth / enlace de correo (confirmación o nueva contraseña): canjea el code por una sesión. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const next = url.searchParams.get("next") ?? "/";
-  const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/";
   if (code) {
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      // Quien tiene un negocio en Mayoristas entra directo a su panel (salvo que viniera a otra página).
-      if (safeNext === "/") {
-        const { data: u } = await supabase.auth.getUser();
-        const { count } = u.user ? await supabase.from("b2b_members").select("org_id", { count: "exact", head: true }).eq("user_id", u.user.id) : { count: 0 };
-        if (count) return NextResponse.redirect(new URL("/mayoristas/panel", url.origin));
-      }
-      return NextResponse.redirect(new URL(safeNext, url.origin));
-    }
+    if (!error) return NextResponse.redirect(new URL(await destinoTrasIngreso(supabase, url.searchParams.get("next")), url.origin));
   }
   return NextResponse.redirect(new URL("/ingresar?error=1", url.origin));
 }

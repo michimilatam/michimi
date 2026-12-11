@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PAYMENT_KIND_LABEL, PRICE_SCOPE_LABEL, SUBORDER_LABEL, type PaymentKind, type PriceScope, type SuborderStatus } from "@michimi/core";
+import { PAYMENT_KIND_LABEL, roleLabel, PRICE_SCOPE_LABEL, SUBORDER_LABEL, type PaymentKind, type PriceScope, type SuborderStatus } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { fmtDate, gs, myOrgs } from "@/lib/b2b";
 import { RpcAction } from "@/components/b2b/RpcAction";
 import { AddMember } from "../comercio/Forms";
+import { BrandCoverage, CreateProduct, type Dept, type MyBrand } from "./Catalogo";
 import { OfferRow, NewOffer, ImportOffers, ImportPriceRules, NewPriceRule, SettingsForm, PaymentMethodForm, CustomerRow, DeactivateRule, ProposeOrder } from "./Forms";
 
 export const metadata: Metadata = { title: "Portal del distribuidor", robots: { index: false } };
@@ -48,7 +49,7 @@ export default async function Distribuidor({ searchParams }: { searchParams: SP 
       {t === "precios" && <Precios orgId={org.id} canEdit={await has("prices.manage")} />}
       {t === "clientes" && <Clientes orgId={org.id} canEdit={await has("customers.manage")} />}
       {t === "condiciones" && <Condiciones orgId={org.id} canEdit={await has("org.manage")} canPay={await has("payments.verify")} />}
-      {t === "acuerdos" && <Acuerdos orgId={org.id} />}
+      {t === "acuerdos" && <Acuerdos orgId={org.id} canEdit={await has("catalog.manage")} approved={org.status === "aprobada"} />}
       {t === "comisiones" && <Comisiones orgId={org.id} />}
       {t === "equipo" && <Equipo orgId={org.id} canEdit={await has("members.manage")} me={u.user!.id} />}
     </div>
@@ -124,11 +125,13 @@ async function Pedidos({ orgId, estado }: { orgId: string; estado?: string }) {
 
 async function Ofertas({ orgId, canEdit }: { orgId: string; canEdit: boolean }) {
   const supabase = await supabaseServer();
-  const [{ data: offers }, { data: ags }] = await Promise.all([
+  const [{ data: offers }, { data: ags }, { data: cats }] = await Promise.all([
     supabase.from("b2b_offers").select("id,base_price,min_qty,multiple,stock_qty,available,status,distributor_sku,price_visibility,lead_days,variant:b2b_variants(master_sku,presentation,barcode,product:b2b_products(name,brand:b2b_brands(name)))").eq("distributor_id", orgId).order("created_at", { ascending: false }),
-    supabase.from("b2b_agreements").select("brand_id").eq("distributor_id", orgId).eq("status", "activo"),
+    supabase.rpc("b2b_distributor_brands", { p_distributor: orgId }),
+    supabase.from("b2b_categories").select("slug,label").order("position"),
   ]);
-  const brandIds = [...new Set((ags ?? []).map((a) => a.brand_id))];
+  const myBrands = ((ags ?? []) as MyBrand[]).map((b) => ({ id: b.brand_id, name: b.brand_name }));
+  const brandIds = myBrands.map((b) => b.id);
   const { data: variants } = brandIds.length
     ? await supabase.from("b2b_variants").select("id,master_sku,presentation,product:b2b_products!inner(name,brand_id,brand:b2b_brands(name))").eq("status", "activo").in("product.brand_id", brandIds).limit(1000)
     : { data: [] };
@@ -137,7 +140,8 @@ async function Ofertas({ orgId, canEdit }: { orgId: string; canEdit: boolean }) 
     .filter((v) => !have.has(v.master_sku)).map((v) => ({ id: v.id, label: `${v.product.brand.name} · ${v.product.name} · ${v.presentation} (${v.master_sku})` }));
   return (
     <section className="space-y-3">
-      {brandIds.length === 0 && <p className="rounded-card border border-warn bg-card p-4 text-sm">Todavía no tenés acuerdos de distribución activos. Las ofertas solo se muestran en las zonas donde una marca te autorizó.</p>}
+      {brandIds.length === 0 && <p className="rounded-card border border-warn bg-card p-4 text-sm">Todavía no cargaste tus marcas. Andá a <a href={`/mayoristas/distribuidor?org=${orgId}&t=acuerdos`} className="underline">Marcas y zonas</a>, agregá las marcas que manejás y marcá los departamentos donde entregás.</p>}
+      {canEdit && <CreateProduct orgId={orgId} brands={myBrands} categories={(cats ?? []) as { slug: string; label: string }[]} />}
       {canEdit && options.length > 0 && <NewOffer orgId={orgId} options={options} />}
       {canEdit && <ImportOffers orgId={orgId} />}
       <div className="overflow-x-auto rounded-card border border-line bg-card">
@@ -234,20 +238,13 @@ async function Condiciones({ orgId, canEdit, canPay }: { orgId: string; canEdit:
   );
 }
 
-async function Acuerdos({ orgId }: { orgId: string }) {
+async function Acuerdos({ orgId, canEdit, approved }: { orgId: string; canEdit: boolean; approved: boolean }) {
   const supabase = await supabaseServer();
-  const { data } = await supabase.from("b2b_agreements").select("id,status,starts_on,ends_on,is_exception,channel,brand:b2b_brands(name),territory:b2b_territories(name)").eq("distributor_id", orgId).order("starts_on", { ascending: false });
-  return (
-    <section className="space-y-2">
-      <p className="text-sm text-ink-soft">Las marcas que distribuís y dónde. Los acuerdos los cargan la marca o Michimi.</p>
-      <ul className="divide-y divide-line rounded-card border border-line bg-card">
-        {(data ?? []).map((a) => (
-          <li key={a.id} className="p-3 text-sm"><b>{(a.brand as unknown as { name: string }).name}</b> · {(a.territory as unknown as { name: string }).name} · {a.status}{a.is_exception ? " · excepción" : " · exclusivo"} · desde {a.starts_on}{a.ends_on ? ` hasta ${a.ends_on}` : ""}</li>
-        ))}
-        {(data ?? []).length === 0 && <li className="p-4 text-sm text-ink-soft">Sin acuerdos cargados.</li>}
-      </ul>
-    </section>
-  );
+  const [{ data: brands }, { data: depts }] = await Promise.all([
+    supabase.rpc("b2b_distributor_brands", { p_distributor: orgId }),
+    supabase.from("b2b_territories").select("id,name").eq("level", "departamento").eq("active", true).order("name"),
+  ]);
+  return <BrandCoverage orgId={orgId} brands={(brands ?? []) as MyBrand[]} depts={(depts ?? []) as Dept[]} canEdit={canEdit} approved={approved} />;
 }
 
 async function Comisiones({ orgId }: { orgId: string }) {
@@ -293,7 +290,7 @@ async function Equipo({ orgId, canEdit, me }: { orgId: string; canEdit: boolean;
       <ul className="divide-y divide-line rounded-card border border-line bg-card">
         {(data ?? []).map((m) => (
           <li key={`${m.user_id}${m.role}`} className="flex items-center justify-between px-4 py-2">
-            <span>{(m.profile as unknown as { display_name: string } | null)?.display_name ?? "Usuario"} <span className="text-sm text-ink-soft">· {m.role}</span></span>
+            <span>{(m.profile as unknown as { display_name: string } | null)?.display_name ?? "Usuario"} <span className="text-sm text-ink-soft">· {roleLabel(m.role)}</span></span>
             {canEdit && m.user_id !== me && <RpcAction fn="b2b_remove_member" args={{ p_org: orgId, p_user: m.user_id, p_role: m.role }} label="Quitar" tone="bad" />}
           </li>
         ))}

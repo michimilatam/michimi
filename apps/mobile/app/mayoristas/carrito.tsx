@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { b2bErrorMessage, LINE_PROBLEM_LABEL, PAYMENT_KIND_LABEL, type LineProblem, type PaymentKind } from "@michimi/core";
 import { supabase } from "@/lib/supabase";
 import { gs, loadBranches, newKey, useLoad } from "@/lib/b2b";
-import { BranchPicker, RpcButton } from "@/components/b2b";
+import { BranchPicker, Hint, RpcButton } from "@/components/b2b";
 import { Button } from "@/components/ui";
 import { c, s } from "@/lib/theme";
 
@@ -18,7 +18,7 @@ type Prop = { id: string; distributor: string; note: string | null; items: { pro
 
 /** Carrito de la sucursal: propuestas del vendedor, cotización por distribuidor y confirmación con el hash de lo que se ve. */
 export default function Carrito() {
-  const params = useLocalSearchParams<{ sucursal?: string }>();
+  const params = useLocalSearchParams<{ sucursal?: string; repetido?: string }>();
   const [picked, setPicked] = useState<string | undefined>(params.sucursal);
   const [key] = useState(newKey);
   const [notes, setNotes] = useState("");
@@ -62,6 +62,10 @@ export default function Carrito() {
     <ScrollView style={s.screen} contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
       <Text style={s.soft}>Entrega en <Text style={{ fontWeight: "700", color: c.ink }}>{current.name}</Text> · {current.address}, {current.city}</Text>
       <BranchPicker branches={branches} current={current.id} onPick={setPicked} />
+      {params.repetido && (() => {
+        const [added, skipped] = params.repetido.split("-").map(Number);
+        return <Hint tone="box">{`Cargamos ${added} producto${added === 1 ? "" : "s"} de tu pedido anterior.${skipped ? ` ${skipped} ya no está${skipped === 1 ? "" : "n"} disponible${skipped === 1 ? "" : "s"}.` : ""} Revisá cantidades y precios antes de confirmar.`}</Hint>;
+      })()}
       {props.map((p) => (
         <View key={p.id} style={[s.card, { borderColor: c.lima, borderWidth: 2, gap: 6 }]}>
           <Text style={s.h2}>Propuesta de {p.distributor}</Text>

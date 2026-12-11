@@ -450,6 +450,37 @@ select test.ok((select count(*) >= 1 from test.mails where to_ = 'despensa.a@fic
 select test.ok((select count(*) >= 1 from test.mails where to_ = 'operador@ficticio.test' and subject like '%vencido'), 'el administrador recibe el aviso');
 select test.ok((select count(*) = 1 from cron.job where jobname = 'mayoristas-vencidos'), 'el barrido está programado');
 select test.ok((select count(*) = 0 from test.mails where to_ like 'dist%' and subject like 'Tu pedido%'), 'el distribuidor no recibe los emails del comercio');
+-- ---------- Catálogo del distribuidor (11-dic-2026) -------------------
+reset role;
+select id as t_alto from b2b_territories where code = 'PY-10' \gset
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d3';
+select b2b_find_or_create_brand(:'org_dc', 'Ñandutí Alimentos') as br_new \gset
+select test.ok(b2b_find_or_create_brand(:'org_dc', 'ñanduti alimentos') = :'br_new', 'la misma marca escrita distinto no se duplica');
+select test.ok(b2b_set_brand_departments(:'org_dc', :'br_new', array[:'t_central']::uuid[]) = 1, 'el distribuidor declara que entrega la marca en Central');
+select b2b_create_product(:'org_dc', :'br_new', 'Galletita de prueba', 'almacen', 'Paquete 200 g', 'unidad', 1, '7790000000017', 10::smallint, 5500, 1, 1) as off_new \gset
+select test.throws($$select b2b_create_product('$$ || :'org_dc' || $$', '$$ || :'br_new' || $$', 'Otra', 'almacen', 'x', 'unidad', 1, '7790000000017', 10::smallint, 1000)$$, 'YA_PUBLICADO', 'no se publica dos veces el mismo producto');
+select test.throws($$select b2b_set_brand_departments('$$ || :'org_dc' || $$', '$$ || :'br_new' || $$', array['$$ || :'t_py' || $$']::uuid[])$$, 'DEPARTAMENTO_INVALIDO', 'solo departamentos');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select test.throws($$select b2b_create_product('$$ || :'org_dc' || $$', '$$ || :'br_new' || $$', 'X', 'almacen', 'x', 'unidad', 1, null, 10::smallint, 1000)$$, 'NO_PERMITIDO', 'otro distribuidor no carga en mi catálogo');
+-- Otro distribuidor puede entregar la misma marca en el mismo departamento (sin exclusividad entre autodeclarados).
+select b2b_create_product(:'org_db', :'br_new', 'ignorado', 'almacen', 'ignorado', 'unidad', 1, '7790000000017', 10::smallint, 5300) as off_new_b \gset
+select test.ok(b2b_set_brand_departments(:'org_db', :'br_new', array[:'t_central', :'t_alto']::uuid[]) = 2, 'dos distribuidores con la misma marca en Central');
+select test.ok((select count(*) = 1 from b2b_variants where barcode = '7790000000017'), 'el código de barras existente reutiliza el producto');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.ok((select count(*) = 2 from b2b_catalog('00000000-0000-0000-0000-0000000000a2') where offer_id in (:'off_new', :'off_new_b')), 'el comercio de Central ve el producto de los dos distribuidores');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d2';
+select b2b_set_brand_departments(:'org_db', :'br_new', array[:'t_alto']::uuid[]);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000c1';
+select test.ok((select count(*) = 1 from b2b_catalog('00000000-0000-0000-0000-0000000000a2') where offer_id in (:'off_new', :'off_new_b')), 'al quitar Central, ese distribuidor deja de aparecer ahí');
+-- Repetir pedido
+delete from b2b_cart_items where cart_id in (select id from b2b_carts where branch_id = '00000000-0000-0000-0000-0000000000a1');
+select b2b_repeat_order(:'order_id') as rep \gset
+select test.ok((:'rep'::jsonb->>'added')::int + (:'rep'::jsonb->>'skipped')::int >= 1, 'repetir pedido recorre los productos del pedido');
+select test.ok((select count(*) from b2b_cart_items ci join b2b_carts c on c.id = ci.cart_id where c.branch_id = '00000000-0000-0000-0000-0000000000a1') = (:'rep'::jsonb->>'added')::int, 'repetir pedido carga el carrito de la sucursal');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000d1';
+select test.throws($$select b2b_repeat_order('$$ || :'order_id' || $$')$$, 'NO_PERMITIDO', 'solo el comercio repite su pedido');
+reset role;
 select test.ok((select count(*) = 0 from pg_tables where schemaname = 'public' and tablename like 'b2b\_%' and not rowsecurity), 'todas las tablas b2b_ tienen RLS');
 -- Ninguna función b2b_ queda ejecutable por PUBLIC.
 select test.ok((select count(*) = 0 from pg_proc p join pg_namespace n on n.oid = p.pronamespace

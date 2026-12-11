@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ORDER_LABEL, type OrderStatus } from "@michimi/core";
 import { supabaseServer } from "@/lib/supabase/server";
 import { fmtDate, gs } from "@/lib/b2b";
+import { RepeatOrder } from "@/components/b2b/RepeatOrder";
 import { SuborderCard, SUBORDER_SELECT, type SuborderData } from "@/components/b2b/SuborderCard";
 
 export const metadata: Metadata = { title: "Pedido mayorista", robots: { index: false } };
@@ -29,6 +30,7 @@ export default async function Pedido({ params }: { params: Promise<{ id: string 
         </div>
         <p className="text-sm text-ink-soft">{fmtDate(o.placed_at)} · {b.name}, {b.address}, {b.city} · Total {gs(o.total_amount)}</p>
         {o.notes && <p className="text-sm text-ink-soft">Nota: {o.notes}</p>}
+        {canPlace && <div className="mt-3"><RepeatOrder orderId={o.id} /></div>}
       </header>
       <p className="text-sm text-ink-soft">Cada distribuidor maneja su parte por separado: puede que lleguen en días distintos.</p>
       {subs.map((s) => <SuborderCard key={s.id} s={s} side="minorista" canAct={!!canPlace} canPay={!!canPay} />)}

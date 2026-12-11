@@ -11,7 +11,7 @@ import { c, s } from "@/lib/theme";
 type Aviso = { id: string; title: string; body: string | null; created_at: string };
 type Link = [string, () => void];
 
-const PITCH = "Despensas, autoservicios, supermercados, copetines, comedores y kioscos piden en un solo lugar. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.";
+const PITCH = "Despensas, autoservicios, supermercados, copetines, comedores y kioscos piden desde acá. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.";
 
 /** Panel de Mayoristas: un bloque por organización con los accesos que corresponden a su tipo. */
 export default function Mayoristas() {
@@ -30,7 +30,7 @@ export default function Mayoristas() {
   if (!user) {
     return (
       <View style={[s.screen, s.pad]}>
-        <Text style={s.h1}>Abastecé tu negocio con varias marcas a precio mayorista</Text>
+        <Text style={s.h1}>Abastecé tu negocio con productos a precio mayorista</Text>
         <Text style={s.body}>{PITCH}</Text>
         <Button title="Ingresar para registrar mi negocio" onPress={() => router.push("/ingresar")} />
       </View>
@@ -40,7 +40,7 @@ export default function Mayoristas() {
 
   const links = (o: MyOrg): Link[] =>
     o.kind === "minorista" ? [["Catálogo", () => router.push("/mayoristas/catalogo")], ["Carrito", () => router.push("/mayoristas/carrito")], ["Mis pedidos", () => router.push("/mayoristas/pedidos")], ["Mi negocio y locales", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
-    : o.kind === "distribuidor" ? [["Pedidos recibidos", () => router.push(`/mayoristas/recibidos?org=${o.id}`)], ["Vender a un cliente", () => router.push(`/mayoristas/vender?org=${o.id}`)], ["Ofertas y precios", () => router.push(`/mayoristas/ofertas?org=${o.id}`)], ["Mis datos", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
+    : o.kind === "distribuidor" ? [["Pedidos recibidos", () => router.push(`/mayoristas/recibidos?org=${o.id}`)], ["Vender a un cliente", () => router.push(`/mayoristas/vender?org=${o.id}`)], ["Marcas y zonas", () => router.push(`/mayoristas/marcas?org=${o.id}`)], ["Productos y precios", () => router.push(`/mayoristas/ofertas?org=${o.id}`)], ["Mis datos", () => router.push(`/mayoristas/organizacion?org=${o.id}`)]]
     : o.kind === "fabricante" ? [["Acuerdos y cobertura (web)", () => Linking.openURL(`${WEB}/mayoristas/marca?org=${o.id}`)]]
     : [["Administración (web)", () => Linking.openURL(`${WEB}/admin?t=mayoristas`)]];
 
@@ -48,7 +48,7 @@ export default function Mayoristas() {
     <ScrollView style={s.screen} contentContainerStyle={s.pad}>
       {data.orgs.length === 0 && (
         <View style={[s.card, { gap: 10 }]}>
-          <Text style={s.h2}>Abastecé tu negocio con varias marcas a precio mayorista</Text>
+          <Text style={s.h2}>Abastecé tu negocio con productos a precio mayorista</Text>
           <Text style={s.body}>{PITCH}</Text>
           <Button title="Registrar mi comercio" onPress={() => router.push("/mayoristas/registro")} />
           <Button title="Soy distribuidor (web)" kind="ghost" onPress={() => Linking.openURL(`${WEB}/mayoristas/registro?tipo=distribuidor`)} />

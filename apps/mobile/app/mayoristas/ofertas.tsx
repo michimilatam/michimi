@@ -22,18 +22,20 @@ export default function Ofertas() {
   const [q, setQ] = useState("");
   const { data, reload } = useLoad(async () => {
     const has = async (p: string) => (await supabase.rpc("b2b_has_perm", { p_org: org, p_perm: p })).data === true;
-    const [canCatalog, canPrices, { data: offers }, { data: ags }, { data: rules }, { data: customers }] = await Promise.all([
+    const [canCatalog, canPrices, { data: offers }, { data: ags }, { data: rules }, { data: customers }, { data: cats }] = await Promise.all([
       has("catalog.manage"), has("prices.manage"),
       supabase.from("b2b_offers").select("id,base_price,min_qty,multiple,stock_qty,status,variant:b2b_variants(master_sku,presentation,product:b2b_products(name,brand:b2b_brands(name)))").eq("distributor_id", org).order("created_at", { ascending: false }),
-      supabase.from("b2b_agreements").select("brand_id").eq("distributor_id", org).eq("status", "activo"),
+      supabase.rpc("b2b_distributor_brands", { p_distributor: org }),
       supabase.from("b2b_price_rules").select("id,scope,kind,value,min_qty,ends_at,active,label,retailer_id,category,offer:b2b_offers(variant:b2b_variants(presentation,product:b2b_products(name)))").eq("distributor_id", org).order("created_at", { ascending: false }),
       supabase.rpc("b2b_my_customers", { p_distributor: org }),
+      supabase.from("b2b_categories").select("slug,label").order("position"),
     ]);
     const list: Offer[] = (offers ?? []).map((o) => {
       const v = o.variant as unknown as { master_sku: string; presentation: string; product: { name: string; brand: { name: string } } };
       return { id: o.id, base_price: o.base_price, min_qty: o.min_qty, multiple: o.multiple, stock_qty: o.stock_qty, status: o.status, label: `${v.product.brand.name} · ${v.product.name} · ${v.presentation}`, sku: v.master_sku };
     });
-    const brandIds = [...new Set((ags ?? []).map((a) => a.brand_id as string))];
+    const myBrands = ((ags ?? []) as { brand_id: string; brand_name: string; departments: string[] | null }[]).filter((b) => (b.departments ?? []).length > 0);
+    const brandIds = myBrands.map((b) => b.brand_id);
     const { data: variants } = brandIds.length
       ? await supabase.from("b2b_variants").select("id,master_sku,presentation,product:b2b_products!inner(name,brand_id,brand:b2b_brands(name))").eq("status", "activo").in("product.brand_id", brandIds).limit(1000)
       : { data: [] };
@@ -46,7 +48,7 @@ export default function Ofertas() {
       const off = r.offer as unknown as { variant: { presentation: string; product: { name: string } } } | null;
       return { ...(r as unknown as Rule), target: off ? `${off.variant.product.name} · ${off.variant.presentation}` : r.category ? `Categoría ${r.category}` : "Todo el catálogo", label: r.scope === "cliente" ? `${custName.get(r.retailer_id as string) ?? "cliente"}${r.label ? ` · ${r.label}` : ""}` : r.label };
     });
-    return { canCatalog, canPrices, offers: list, options, customers: cust, rules: rl, noAgreements: brandIds.length === 0 };
+    return { canCatalog, canPrices, offers: list, options, customers: cust, rules: rl, noAgreements: brandIds.length === 0, brands: myBrands.map((b) => ({ id: b.brand_id, label: b.brand_name })), categories: (cats ?? []).map((x) => ({ id: x.slug as string, label: x.label as string })) };
   }, [org]);
 
   if (!data) return <View style={s.screen} />;
@@ -62,7 +64,7 @@ export default function Ofertas() {
       <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
         {chip("productos", `Mis productos (${data.offers.length})`)}{data.canCatalog && chip("nuevo", "Agregar")}{chip("precios", "Precios especiales")}
       </View>
-      {data.noAgreements && <Hint tone="box">Todavía no tenés acuerdos activos con marcas. Tus productos solo se muestran en las zonas donde una marca te autorizó.</Hint>}
+      {data.noAgreements && <Hint tone="box">Todavía no marcaste en “Marcas y zonas” qué marcas manejás y en qué departamentos entregás. Tus productos solo los ven los comercios de esos departamentos.</Hint>}
 
       {tab === "productos" && (
         <>
@@ -71,7 +73,13 @@ export default function Ofertas() {
           {shown.map((o) => <OfferCard key={o.id} o={o} canEdit={data.canCatalog} onSaved={reload} />)}
         </>
       )}
-      {tab === "nuevo" && <NewOffer orgId={org} options={data.options} onSaved={() => { reload(); setTab("productos"); }} />}
+      {tab === "nuevo" && (
+        <>
+          <CreateProduct orgId={org} brands={data.brands} categories={data.categories} onSaved={reload} />
+          <Text style={[s.h2, { marginTop: 8 }]}>O elegí uno que ya existe en Michimi</Text>
+          <NewOffer orgId={org} options={data.options} onSaved={() => { reload(); setTab("productos"); }} />
+        </>
+      )}
       {tab === "precios" && (
         <>
           <Hint>Orden en que se aplica: sucursal › cliente › grupo › segmento › promoción para todos › precio de lista. Cada comercio ve solo su precio final.</Hint>
@@ -160,7 +168,7 @@ function NewOffer({ orgId, options, onSaved }: { orgId: string; options: Opt[]; 
   if (!pick) {
     return (
       <View style={{ gap: 8 }}>
-        <Hint>Elegí un producto de las marcas que te autorizaron. Los que ya publicaste no aparecen acá.</Hint>
+        <Hint>Productos de tus marcas que otro distribuidor ya cargó. Los que ya publicaste no aparecen acá.</Hint>
         <TextInput value={q} onChangeText={setQ} placeholder="Buscar producto o marca" style={s.field} />
         {shown.map((o) => (
           <Pressable key={o.id} onPress={() => setPick(o)} style={[s.card, { paddingVertical: 10 }]}><Text>{o.label}</Text></Pressable>
@@ -183,6 +191,73 @@ function NewOffer({ orgId, options, onSaved }: { orgId: string; options: Opt[]; 
       {error && <Hint tone="error">{error}</Hint>}
       <Button title={busy ? "Publicando…" : "Publicar"} onPress={save} disabled={busy} />
       <Button title="Elegir otro producto" kind="ghost" onPress={() => setPick(null)} />
+    </View>
+  );
+}
+
+const UNITS = ["unidad", "pack", "caja", "fardo", "bolsa", "kg", "litro", "docena", "display"];
+const TAXES: [number, string][] = [[10, "IVA 10 %"], [5, "IVA 5 %"], [0, "Exento"]];
+
+/** El distribuidor carga un producto nuevo a su catálogo: queda publicado al instante en los departamentos de esa marca. */
+function CreateProduct({ orgId, brands, categories, onSaved }: { orgId: string; brands: Opt[]; categories: Opt[]; onSaved: () => void }) {
+  const empty = { name: "", presentation: "", units: "1", barcode: "", price: "", sku: "", min: "1", mult: "1" };
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(empty);
+  const [brand, setBrand] = useState<string | null>(null);
+  const [cat, setCat] = useState<string | null>(null);
+  const [unit, setUnit] = useState("unidad");
+  const [tax, setTax] = useState(10);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+  if (!open) return <Button title="+ Cargar un producto nuevo" onPress={() => { setOpen(true); setOk(false); }} />;
+  if (brands.length === 0) return <Hint tone="box">Primero agregá en “Marcas y zonas” la marca del producto y los departamentos donde la entregás.</Hint>;
+  async function save() {
+    const price = money(f.price);
+    if (!brand) return setError("Elegí la marca.");
+    if (!cat) return setError("Elegí la categoría.");
+    if (!price) return setError("Escribí el precio en guaraníes.");
+    setBusy(true); setError(null);
+    const { error } = await supabase.rpc("b2b_create_product", {
+      p_distributor: orgId, p_brand: brand, p_name: f.name, p_category: cat, p_presentation: f.presentation, p_unit: unit,
+      p_units_per_pack: int(f.units, 1), p_barcode: f.barcode.trim() || null, p_tax_rate: tax, p_price: price,
+      p_min: int(f.min, 1), p_multiple: int(f.mult, 1), p_sku: f.sku.trim() || null,
+    });
+    setBusy(false);
+    if (error) return setError(b2bErrorMessage(error.message));
+    setF(empty); setOk(true); onSaved();
+  }
+  const pill = (on: boolean, label: string, press: () => void) => (
+    <Pressable key={label} onPress={press} style={[{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 }, on ? { backgroundColor: c.ink, borderColor: c.ink } : { borderColor: c.line, backgroundColor: c.card }]}>
+      <Text style={{ color: on ? "#fff" : c.ink }}>{label}</Text>
+    </Pressable>
+  );
+  const input = (label: string, k: keyof typeof f, kb: "number-pad" | "default" = "default", ph?: string) => (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={[s.soft, { fontSize: 12 }]}>{label}</Text>
+      <TextInput value={f[k]} onChangeText={(v) => setF({ ...f, [k]: v })} keyboardType={kb} placeholder={ph} style={[s.field, { height: 42 }]} />
+    </View>
+  );
+  return (
+    <View style={[s.card, { gap: 8 }]}>
+      <Text style={s.h2}>Cargar un producto nuevo</Text>
+      <Hint>Queda publicado al guardar. Lo ven los comercios de los departamentos donde entregás esa marca. Si ponés el código de barras y el producto ya existe en Michimi, usamos ese mismo.</Hint>
+      <Text style={{ fontWeight: "600" }}>Marca</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{brands.map((b) => pill(brand === b.id, b.label, () => setBrand(b.id)))}</View>
+      <Text style={{ fontWeight: "600" }}>Categoría</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{categories.map((x) => pill(cat === x.id, x.label, () => setCat(x.id)))}</View>
+      {input("Nombre del producto", "name", "default", "Gaseosa cola")}
+      {input("Presentación", "presentation", "default", "Botella 2 L")}
+      <Text style={{ fontWeight: "600" }}>Se vende por</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{UNITS.map((u) => pill(unit === u, u, () => setUnit(u)))}</View>
+      <View style={{ flexDirection: "row", gap: 8 }}>{input("Unidades por bulto", "units", "number-pad")}{input("Código de barras (opcional)", "barcode", "number-pad")}</View>
+      <View style={{ flexDirection: "row", gap: 6 }}>{TAXES.map(([v, l]) => pill(tax === v, l, () => setTax(v)))}</View>
+      <View style={{ flexDirection: "row", gap: 8 }}>{input("Precio de lista ₲ (IVA incl.)", "price", "number-pad", "12.500")}{input("Tu código (opcional)", "sku")}</View>
+      <View style={{ flexDirection: "row", gap: 8 }}>{input("Mínimo por pedido", "min", "number-pad")}{input("Se vende de a", "mult", "number-pad")}</View>
+      {error && <Hint tone="error">{error}</Hint>}
+      {ok && <Text style={{ color: c.ok, fontWeight: "600" }}>Producto publicado. Podés cargar otro.</Text>}
+      <Button title={busy ? "Guardando…" : "Publicar producto"} onPress={save} disabled={busy} />
+      <Button title="Cerrar" kind="ghost" onPress={() => setOpen(false)} />
     </View>
   );
 }

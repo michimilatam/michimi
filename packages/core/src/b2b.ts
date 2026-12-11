@@ -347,7 +347,27 @@ export const B2B_ERRORS: Record<string, string> = {
   PLAZO_DEVOLUCION: "Pasó el plazo de 48 horas desde la entrega para pedir la devolución.",
   DEVOLUCION_EXCEDE: "No podés devolver más de lo que recibiste.",
   DEVOLUCION_VACIA: "Elegí al menos un producto para devolver.",
+  MARCA_NOMBRE: "Escribí el nombre de la marca.",
+  DEPARTAMENTO_INVALIDO: "Elegí departamentos de la lista.",
+  PRECIO_INVALIDO: "Escribí el precio en guaraníes.",
+  CODIGO_BARRAS: "El código de barras tiene entre 8 y 14 números.",
+  PRODUCTO_NOMBRE: "Escribí el nombre del producto.",
+  PRESENTACION: "Escribí la presentación, por ejemplo “Botella 2 L” o “Caja x 12”.",
+  YA_PUBLICADO: "Ese producto ya está en tu catálogo.",
+  NO_ES_DISTRIBUIDOR: "Solo una distribuidora puede hacer esto.",
 };
+
+/** Nombre en castellano de cada rol (mismo texto que la tabla b2b_roles). */
+export const ROLE_LABEL: Record<string, string> = {
+  super_admin: "Administrador general", operations_admin: "Operaciones", commercial_admin: "Comercial", support_agent: "Soporte",
+  finance_analyst: "Finanzas", catalog_analyst: "Catálogo", read_only_auditor: "Auditor (solo lectura)",
+  brand_owner: "Dueño de marca", brand_manager: "Gerente de marca", brand_analyst: "Analista", brand_catalog_editor: "Editor de catálogo",
+  distributor_owner: "Dueño", distributor_admin: "Administrador", sales_manager: "Gerente de ventas", sales_rep: "Vendedor",
+  order_operator: "Operador de pedidos", logistics_operator: "Logística", finance_operator: "Finanzas", catalog_manager: "Catálogo",
+  territory_manager: "Territorios", read_only_user: "Solo lectura",
+  retailer_owner: "Dueño", retailer_admin: "Administrador", branch_manager: "Encargado de local", buyer: "Comprador", branch_viewer: "Solo lectura del local",
+};
+export const roleLabel = (role: string) => ROLE_LABEL[role] ?? role;
 
 export function b2bErrorMessage(raw: string | undefined | null): string {
   if (!raw) return "Algo salió mal. Probá de nuevo.";
@@ -437,4 +457,17 @@ export function parsePriceImportLine(line: string, ctx: PriceImportContext): Pri
 /** Misma regla (para quién, sobre qué, tipo y desde cuántas unidades): reimportar la actualiza en vez de duplicarla. */
 export function priceRuleKey(r: { scope: string; retailer_id: string | null; group_id: string | null; segment: string | null; offer_id: string | null; category: string | null; kind: string; min_qty: number }): string {
   return [r.scope, r.retailer_id, r.group_id, r.segment && norm(r.segment), r.offer_id, r.category, r.kind, r.min_qty].join("|");
+}
+
+/** Mensajes de Supabase Auth en castellano simple (web y app). */
+export function authErrorMessage(raw: string | undefined | null): string {
+  const m = (raw ?? "").toLowerCase();
+  if (m.includes("invalid login credentials")) return "El correo o la contraseña no coinciden. Si entraste antes con Google, usá el botón de Google.";
+  if (m.includes("already registered") || m.includes("already been registered")) return "Ese correo ya tiene cuenta: tocá “Ya tengo cuenta” o recuperá tu contraseña.";
+  if (m.includes("email not confirmed")) return "Todavía no confirmaste tu correo: buscá el mensaje que te mandamos y tocá el enlace.";
+  if (m.includes("password should be at least") || m.includes("weak password")) return "La contraseña tiene que tener al menos 6 letras o números.";
+  if (m.includes("same password") || m.includes("different from the old")) return "La contraseña nueva tiene que ser distinta de la anterior.";
+  if (m.includes("rate limit") || m.includes("too many")) return "Hiciste muchos intentos seguidos. Esperá unos minutos y probá de nuevo.";
+  if (m.includes("invalid email") || m.includes("unable to validate email")) return "Revisá el correo: parece que está mal escrito.";
+  return "No pudimos completar el ingreso. Probá de nuevo.";
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { b2bErrorMessage, parseCi, parseRuc, RETAIL_TYPES } from "@michimi/core";
@@ -12,6 +12,16 @@ import { c, s } from "@/lib/theme";
  * poco el celular: un paso a la vez, ejemplos en cada campo y errores que dicen qué hacer.
  */
 export default function Registro() {
+  // Quien ya tiene un negocio registrado no vuelve a ver el registro: va directo a Mayoristas.
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user) return;
+      const { count } = await supabase.from("b2b_members").select("org_id", { count: "exact", head: true }).eq("user_id", user.id);
+      if (alive && (count ?? 0) > 0) router.replace("/mayoristas");
+    });
+    return () => { alive = false; };
+  }, []);
   const [doc, setDoc] = useState<"ruc" | "ci">("ruc");
   const [f, setF] = useState({ ruc: "", ci: "", legal: "", trade: "", type: "", phone: "", email: "" });
   const [busy, setBusy] = useState(false);
