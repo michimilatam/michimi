@@ -61,7 +61,7 @@ export default function Catalogo() {
           </View>
           <Button title={`Ver carrito${inCart.size ? ` (${inCart.size})` : ""}`} onPress={() => router.push(`/mayoristas/carrito?sucursal=${current.id}`)} />
           {!(approved && current.location_verified_at) && <PriceLock approved={approved} located={!!current.location_verified_at} />}
-          {rows.length === 0 && <Text style={[s.soft, { textAlign: "center", padding: 16 }]}>{search ? "No encontramos productos con esa búsqueda para tu sucursal." : "Todavía no hay distribuidores con cobertura en tu departamento."}</Text>}
+          {rows.length === 0 && <Text style={[s.soft, { textAlign: "center", padding: 16 }]}>{search ? "No encontramos productos con esa búsqueda para tu sucursal." : "Todavía ningún distribuidor cargó productos para tu departamento. Apenas uno lo haga, los vas a ver acá."}</Text>}
         </View>
       }
       renderItem={({ item }) => <OfferRow r={item} branchId={current.id} inCart={inCart.get(item.offer_id)} onAdded={reload} approved={approved} />}

@@ -43,7 +43,10 @@ export default async function Panel() {
               </div>
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${o.status === "aprobada" ? "bg-lima text-ink" : "bg-paper text-ink-soft"}`}>{ORG_STATUS_LABEL[o.status]}</span>
             </div>
-            {o.status === "pendiente" && <p className="mt-2 text-sm text-ink-soft">Estamos revisando los datos. Mientras tanto podés cargar sucursales{o.kind === "distribuidor" ? " y preparar tus ofertas" : ""}.</p>}
+            {o.status === "pendiente" && <p className="mt-2 text-sm text-ink-soft">{o.kind === "minorista"
+              ? "Estamos revisando los datos. Mientras tanto podés ver en el Catálogo los productos que se entregan en tu departamento (los precios aparecen cuando te aprobemos) y cargar tus locales."
+              : `Estamos revisando los datos. Mientras tanto podés cargar sucursales${o.kind === "distribuidor" ? " y preparar tus ofertas" : ""}.`}</p>}
+            {o.kind === "minorista" && o.status === "pendiente" && <Link href="/mayoristas/catalogo" className="btn-primary mt-3 h-10 px-4 text-sm">Ver catálogo</Link>}
             {o.status_reason && o.status !== "aprobada" && <p className="mt-2 text-sm text-bad">{o.status_reason}</p>}
             <nav className="mt-3 flex flex-wrap gap-2">
               {links(o).map(([l, h]) => <Link key={h} href={h!} className="rounded-full border border-line px-3 py-1.5 text-sm font-semibold hover:border-ink">{l}</Link>)}
