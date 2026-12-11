@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { b2bErrorMessage, parseCi, parseRuc, RETAIL_TYPES, ORG_KIND_LABEL, type OrgKind } from "@michimi/core";
+import { b2bErrorMessage, COUNTRIES, parseCi, parseRuc, RETAIL_TYPES, ORG_KIND_LABEL, type OrgKind } from "@michimi/core";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { MapPicker, type LatLng } from "@/components/b2b/MapPicker";
 
 export function Registro({ kind }: { kind: Exclude<OrgKind, "operador"> }) {
   const router = useRouter();
@@ -11,6 +12,17 @@ export function Registro({ kind }: { kind: Exclude<OrgKind, "operador"> }) {
   // Solo los comercios pueden registrarse con cédula (sin RUC); distribuidoras y marcas facturan con RUC.
   const [doc, setDoc] = useState<"ruc" | "ci">("ruc");
   const useCi = kind === "minorista" && doc === "ci";
+  const [pos, setPos] = useState<LatLng | null>(null);
+  const [showMap, setShowMap] = useState(false);
+  function locate() {
+    setError(null);
+    if (!navigator.geolocation) return setShowMap(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => setPos({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => { setShowMap(true); setError("No pudimos leer tu ubicación. Marcá el local en el mapa, o seguí sin marcarlo."); },
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -23,14 +35,26 @@ export function Registro({ kind }: { kind: Exclude<OrgKind, "operador"> }) {
     const legal = String(f.get("legal_name") ?? "").trim();
     const trade = String(f.get("trade_name") ?? "").trim() || legal;
     if (legal.length < 2) return setError(useCi ? "Escribí tu nombre completo." : "Escribí la razón social.");
+    const local = { region: String(f.get("region") ?? ""), city: String(f.get("city") ?? "").trim(), address: String(f.get("address") ?? "").trim() };
+    if (kind === "minorista") {
+      if (!local.region) return setError("Elegí el departamento donde está tu local.");
+      if (local.city.length < 2) return setError("Escribí la ciudad del local.");
+      if (local.address.length < 5) return setError("Escribí la dirección del local: calle y número, o una referencia.");
+    }
     setBusy(true);
     const { data, error } = await supabaseBrowser().rpc("b2b_register_org", {
       p_kind: kind, p_legal_name: legal, p_trade_name: trade, p_ruc: ruc?.ruc ?? null, p_ruc_dv: ruc?.dv ?? null, p_ci: ci,
       p_phone: String(f.get("phone") ?? ""), p_email: String(f.get("email") ?? ""), p_retail_type: kind === "minorista" ? String(f.get("retail_type") ?? "") : null,
     });
+    if (error || !data) { setBusy(false); return setError(b2bErrorMessage(error?.message)); }
+    if (kind !== "minorista") { setBusy(false); return router.push("/mayoristas/panel"); }
+    // El local principal se crea en el mismo paso: sin pantalla extra.
+    const { error: be } = await supabaseBrowser().from("b2b_branches").insert({
+      org_id: data, name: "Casa central", ...local, contact_phone: String(f.get("phone") ?? "") || null,
+      ...(pos ? { location: `SRID=4326;POINT(${pos.lng} ${pos.lat})` } : {}),
+    });
     setBusy(false);
-    if (error || !data) return setError(b2bErrorMessage(error?.message));
-    router.push(kind === "minorista" ? `/mayoristas/comercio?org=${data}&nuevo=1` : "/mayoristas/panel");
+    router.push(be ? `/mayoristas/comercio?org=${data}&nuevo=1` : "/mayoristas/catalogo");
   }
 
   return (
@@ -40,7 +64,7 @@ export function Registro({ kind }: { kind: Exclude<OrgKind, "operador"> }) {
         <h1 className="text-3xl font-bold">{kind === "minorista" ? "Registrá tu negocio" : kind === "distribuidor" ? "Registrá tu distribuidora" : "Registrá tu marca"}</h1>
         <p className="text-ink-soft">Revisamos los datos antes de habilitar compras o ventas. Te avisamos cuando quede aprobado.</p>
         {kind === "minorista" && (
-          <p className="mt-3 rounded-card border border-lima-deep bg-card p-3 text-sm">💡 Paso 1 de 2. Tarda unos 3 minutos: tené a mano tu RUC o tu cédula. En el paso 2 marcás tu local en el mapa.</p>
+          <p className="mt-3 rounded-card border border-lima-deep bg-card p-3 text-sm">💡 Tarda unos 2 minutos: tené a mano tu RUC o tu cédula y la dirección de tu local.</p>
         )}
       </header>
       {kind === "minorista" && (
@@ -96,8 +120,26 @@ export function Registro({ kind }: { kind: Exclude<OrgKind, "operador"> }) {
           <p className="mt-1 text-xs text-ink-soft">Ahí te avisamos cuando quede aprobado.</p>
         </div>
       </div>
+      {kind === "minorista" && (
+        <fieldset className="space-y-3 rounded-card border border-line bg-card p-4">
+          <legend className="px-1 font-semibold">Tu local</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className="label" htmlFor="region">Departamento</label>
+              <select id="region" name="region" defaultValue="" className="field"><option value="" disabled>Elegí</option>{COUNTRIES.PY.regions.map((r) => <option key={r}>{r}</option>)}</select></div>
+            <div><label className="label" htmlFor="city">Ciudad</label><input id="city" name="city" className="field" placeholder="Luque" /></div>
+          </div>
+          <div><label className="label" htmlFor="address">Dirección</label><input id="address" name="address" className="field" placeholder="Mcal. López 1234 c/ Brasil" />
+            <p className="mt-1 text-xs text-ink-soft">Calle y número, o una referencia que el repartidor entienda.</p></div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={locate} className={pos ? "btn-ghost" : "btn-primary"}>{pos ? "📍 Ubicación marcada ✓" : "📍 Estoy en mi local: usar mi ubicación"}</button>
+            {!showMap && <button type="button" onClick={() => setShowMap(true)} className="text-sm underline">Marcar en el mapa</button>}
+          </div>
+          {showMap && <MapPicker value={pos} onChange={setPos} />}
+          <p className="text-xs text-ink-soft">Opcional, pero acelera la aprobación. Si no estás en el local, seguí igual: después lo marcás desde “Mi negocio”.</p>
+        </fieldset>
+      )}
       {error && <p role="alert" className="rounded-card border border-bad bg-card p-3 text-sm text-bad">⚠️ {error}</p>}
-      <button disabled={busy} className="btn-primary w-full">{busy ? "Enviando…" : kind === "minorista" ? "Siguiente: marcar mi local" : "Enviar registro"}</button>
+      <button disabled={busy} className="btn-primary w-full">{busy ? "Enviando…" : kind === "minorista" ? "Registrar mi negocio" : "Enviar registro"}</button>
       <p className="text-xs text-ink-soft">Al registrarte declarás que los datos son verdaderos y que podés representar a esta empresa.</p>
     </form>
   );
