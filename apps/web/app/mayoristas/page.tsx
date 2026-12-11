@@ -5,13 +5,13 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { myOrgs } from "@/lib/b2b";
 
 export const metadata: Metadata = {
-  title: "Mayoristas: abastecé tu despensa con varias marcas en un solo pedido",
-  description: "Comercios de Paraguay piden a varios distribuidores en un solo carrito, con su precio y cobertura. Cada distribuidor factura, cobra y entrega lo suyo.",
+  title: "Mayoristas: abastecé tu negocio con varias marcas a precio mayorista",
+  description: "Despensas, autoservicios, supermercados, copetines, comedores y kioscos de Paraguay piden en un solo lugar. Los distribuidores autorizados de su zona les entregan, facturan y cobran directamente.",
   alternates: { canonical: "/mayoristas" },
 };
 
 const STEPS = [
-  ["Registrá tu comercio", "Con tu RUC. Revisamos los datos y validamos la ubicación de cada sucursal."],
+  ["Registrá tu negocio", "Con tu RUC o tu cédula. Revisamos los datos y validamos la ubicación de cada local."],
   ["Ves lo que llega a tu zona", "Solo aparecen las marcas con distribuidor autorizado para tu sucursal, con tu precio."],
   ["Un carrito, varios distribuidores", "Al confirmar, cada distribuidor recibe su parte por separado."],
   ["Cada uno entrega y cobra lo suyo", "Pagás directo a cada distribuidor y seguís cada entrega desde tu celular."],
@@ -26,12 +26,12 @@ export default async function Mayoristas() {
     <div className="space-y-10">
       <section className="rounded-card bg-ink p-6 text-white md:p-10">
         <p className="text-sm font-semibold text-lima">Michimi Mayoristas</p>
-        <h1 className="mt-2 max-w-3xl text-3xl font-bold md:text-4xl">Abastecé tu comercio con varias marcas y distribuidores en un solo pedido</h1>
+        <h1 className="mt-2 max-w-3xl text-3xl font-bold md:text-4xl">Abastecé tu negocio con varias marcas a precio mayorista</h1>
         <p className="mt-3 max-w-2xl text-white/80">
-          Despensas, autoservicios, copetines y kioscos de Paraguay arman un solo carrito. Cada distribuidor autorizado en tu zona recibe su parte, te factura, te cobra y te entrega.
+          Despensas, autoservicios, supermercados, copetines, comedores y kioscos piden en un solo lugar. Los distribuidores autorizados de tu zona te entregan, te facturan y te cobran directamente.
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/mayoristas/registro?tipo=minorista" className="btn-primary">Registrar mi comercio</Link>
+          <Link href="/mayoristas/registro?tipo=minorista" className="btn-primary">Registrar mi negocio</Link>
           <Link href="/mayoristas/registro?tipo=distribuidor" className="inline-flex h-11 items-center rounded-full border border-white/30 px-5 font-semibold hover:border-white">Soy distribuidor</Link>
           <Link href="/mayoristas/registro?tipo=fabricante" className="inline-flex h-11 items-center rounded-full px-3 font-semibold text-white/80 hover:text-white">Soy una marca</Link>
         </div>

@@ -31,7 +31,9 @@ export default function Root() {
         <Stack.Screen name="mayoristas/recibidos/index" options={{ title: "Pedidos recibidos" }} />
         <Stack.Screen name="mayoristas/recibidos/[id]" options={{ title: "Pedido recibido" }} />
         <Stack.Screen name="mayoristas/registro" options={{ title: "Registro de comercio" }} />
-        <Stack.Screen name="mayoristas/sucursal" options={{ title: "Nueva sucursal" }} />
+        <Stack.Screen name="mayoristas/sucursal" options={{ title: "Mi local" }} />
+        <Stack.Screen name="mayoristas/organizacion" options={{ title: "Mi negocio" }} />
+        <Stack.Screen name="mayoristas/ofertas" options={{ title: "Ofertas y precios" }} />
         <Stack.Screen name="mayoristas/vender" options={{ title: "Vender a un cliente" }} />
       </Stack>
     </>

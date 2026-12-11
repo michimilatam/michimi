@@ -27,7 +27,7 @@ export const ORG_STATUS_LABEL: Record<OrgStatus, string> = {
   rechazada: "Rechazada",
 };
 
-export const RETAIL_TYPES = ["Despensa", "Autoservicio", "Minimercado", "Copetín", "Kiosco", "Almacén", "Bodega", "Otro"] as const;
+export const RETAIL_TYPES = ["Despensa", "Autoservicio", "Supermercado", "Minimercado", "Copetín", "Comedor", "Kiosco", "Almacén", "Bodega", "Otro"] as const;
 
 // ---------- RUC (Paraguay) ---------------------------------------------
 /** Dígito verificador módulo 11 (el mismo que b2b_ruc_dv en la base). */

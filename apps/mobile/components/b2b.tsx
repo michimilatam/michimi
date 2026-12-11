@@ -246,3 +246,17 @@ function RequestReturn({ suborderId, deadline, items, onDone }: { suborderId: st
     </View>
   );
 }
+
+/** Ayuda corta en lenguaje simple debajo de un campo o al empezar un paso. */
+export function Hint({ children, tone = "soft" }: { children: React.ReactNode; tone?: "soft" | "box" | "error" }) {
+  if (tone !== "soft") {
+    const bad = tone === "error";
+    return (
+      <View accessibilityRole={bad ? "alert" : undefined} style={{ flexDirection: "row", gap: 8, backgroundColor: bad ? "#fdecea" : "#f3fbd9", borderColor: bad ? c.bad : c.lima, borderWidth: 1, borderRadius: 12, padding: 10 }}>
+        <Text style={{ fontSize: 16 }}>{bad ? "⚠️" : "💡"}</Text>
+        <Text style={[s.body, { flex: 1 }]}>{children}</Text>
+      </View>
+    );
+  }
+  return <Text style={[s.soft, { fontSize: 13 }]}>{children}</Text>;
+}
